@@ -1,0 +1,270 @@
+{
+  "title": "RAN node: threads and settings",
+  "uid": "ran-node-observer-threads",
+  "editable": false,
+  "schemaVersion": 14,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "tags": [
+    "ran"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "label": "Data Source",
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "name": "node",
+        "label": "node",
+        "type": "query",
+        "datasource": "$datasource",
+        "query": "label_values(ran_node_info, node)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      },
+      {
+        "name": "run",
+        "label": "RAN pod (run)",
+        "type": "query",
+        "datasource": "$datasource",
+        "refresh": 2,
+        "query": "label_values(ran_run_info{node=~\"$node\"}, ran_pod)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "title": "RAN runs",
+      "collapse": false,
+      "height": "200px",
+      "panels": [
+        {
+          "title": "RAN runs on the node: pod, image, start (table)",
+          "type": "table",
+          "span": 12,
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "max by (ran_namespace, ran_pod, container, image) (ran_run_container_info{ran_pod=~\"$run\"}) * on (ran_namespace, ran_pod) group_left () max by (ran_namespace, ran_pod) (ran_run_info{node=~\"$node\"})",
+              "format": "table",
+              "instant": true
+            }
+          ],
+          "styles": [
+            {
+              "pattern": "Time",
+              "type": "hidden"
+            },
+            {
+              "pattern": "Value",
+              "type": "hidden"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "RAN threads",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 1,
+          "type": "graph",
+          "title": "RAN threads: involuntary context switches /s (preempted; deadline threads should stay at 0), top 15",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "topk(15, sum by (ran_pod, process, thread) (rate(ran_thread_context_switches_total{kind=\"involuntary\", node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"})) > 0",
+              "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 2,
+          "type": "graph",
+          "title": "RAN threads: run-queue wait (ms per s; runnable but no cpu), top 15",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "topk(15, 1000 * sum by (ran_pod, process, thread) (rate(ran_thread_runqueue_wait_seconds_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"})) > 0",
+              "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 3,
+          "type": "graph",
+          "title": "RAN threads: cpu usage (cores), top 15",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "topk(15, sum by (ran_pod, process, thread) (rate(ran_thread_cpu_seconds_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))",
+              "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 4,
+          "type": "graph",
+          "title": "RAN threads: page faults /s, top 15",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "topk(15, sum by (ran_pod, process, thread, kind) (rate(ran_thread_page_faults_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"})) > 0",
+              "legendFormat": "{{ran_pod}} {{process}}/{{thread}} {{kind}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Pod throttling",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 13,
+          "type": "graph",
+          "title": "Pods: cfs throttled periods /s (Guaranteed RAN pods should be 0)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{container!=\"\"}[2m])) > 0",
+              "legendFormat": "{{namespace}}/{{pod}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Node settings",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 14,
+          "type": "table",
+          "title": "Node: real-time sysctls",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "ran_node_sysctl{node=~\"$node\"}",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ],
+          "styles": [
+            {
+              "pattern": "Time",
+              "type": "hidden"
+            },
+            {
+              "pattern": "__name__",
+              "type": "hidden"
+            }
+          ],
+          "span": 6
+        }
+      ]
+    }
+  ]
+}

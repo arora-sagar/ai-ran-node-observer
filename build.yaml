@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+#
+# Optional: build the ran-node-observer image on OpenShift from Containerfile (README.md
+# "Optional: own image"). Not part of kustomization.yaml.
+#
+#   oc apply -f build.yaml
+#   oc -n ran-node-observer start-build ran-node-observer --from-dir=. --follow
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: ran-node-observer
+  namespace: ran-node-observer
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: ran-node-observer
+  namespace: ran-node-observer
+spec:
+  runPolicy: Serial
+  source:
+    type: Binary
+  strategy:
+    dockerStrategy:
+      dockerfilePath: Containerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: ran-node-observer:latest

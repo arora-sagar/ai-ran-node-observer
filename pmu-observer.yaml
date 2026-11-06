@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+#
+# ran-pmu-observer: the same exporter with COLLECTORS=pmu, for hardware counters: per-cpu IPC and
+# L1D/L2D/last-level cache misses, and on Grace the socket's memory traffic and system-level cache.
+# Separate from ran-node-observer so that the node part keeps its capability-free SCC.
+---
+# CAP_PERFMON: the kernel requires it (or perf_event_paranoid <= 0) to count events of a whole cpu.
+# Root, because Kubernetes gives added capabilities to root processes only.
+# SELinux type spc_t: the container policy (container_t) has no perf_event permission at all, so a
+# confined container gets EACCES from perf_event_open. spc_t leaves this pod unconfined by SELinux;
+# it stays unprivileged, with no host namespaces, no host volumes, a read-only root filesystem and
+# CAP_PERFMON as its only capability. Without this collector, do not deploy this file.
+# Seccomp unconfined: the node's CRI-O default profile returns EPERM for perf_event_open even with
+# CAP_PERFMON (seen on OpenShift 4.22). A localhost profile allowing it would need a file on the
+# node (MachineConfig, reboot) or the Security Profiles Operator; see README.md.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: ran-pmu-observer
+allowHostNetwork: false
+allowHostPorts: false
+allowHostPID: false
+allowHostIPC: false
+allowHostDirVolumePlugin: false
+allowPrivilegedContainer: false
+allowPrivilegeEscalation: false
+allowedCapabilities: [PERFMON]
+defaultAddCapabilities: []
+requiredDropCapabilities: []
+readOnlyRootFilesystem: true
+runAsUser:
+  type: MustRunAs
+  uid: 0
+seLinuxContext:
+  type: MustRunAs
+  seLinuxOptions:
+    type: spc_t
+fsGroup:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+seccompProfiles: [unconfined]
+volumes: [configMap]
+users: []
+groups: []
+priority: null
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ran-pmu-observer
+  namespace: ran-node-observer
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ran-pmu-observer-scc
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [ran-pmu-observer]
+    verbs: [use]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ran-pmu-observer-scc
+  namespace: ran-node-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ran-pmu-observer-scc
+subjects:
+  - kind: ServiceAccount
+    name: ran-pmu-observer
+    namespace: ran-node-observer
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ran-pmu-observer
+  namespace: ran-node-observer
+  labels: {app: ran-pmu-observer}
+spec:
+  selector:
+    matchLabels: {app: ran-pmu-observer}
+  template:
+    metadata:
+      labels: {app: ran-pmu-observer}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+        openshift.io/required-scc: ran-pmu-observer
+    spec:
+      serviceAccountName: ran-pmu-observer
+      automountServiceAccountToken: false
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsUser: 0
+        # seLinuxOptions come from the SCC (type spc_t, level of the namespace); setting the type here
+        # without the level is rejected ("seLinuxOptions.level: Invalid value")
+        seccompProfile: {type: Unconfined}
+      containers:
+        - name: exporter
+          image: registry.access.redhat.com/ubi9/ubi:latest
+          command: [python3, -I, -B, /opt/ran-node-observer/exporter.py]
+          env:
+            - {name: COLLECTORS, value: pmu}
+            - {name: PORT, value: "9912"}
+            # Defaults for Grace; see exporter.py. Each scrape reads every counted cpu once (one IPI
+            # per cpu). To keep the DU's isolated cpus out, list the others, e.g. "0-3".
+            - {name: PMU_CPUS, value: ""}
+          ports:
+            - {name: metrics, containerPort: 9912}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [PERFMON]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /opt/ran-node-observer, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: ran-node-observer-script}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ran-pmu-observer
+  namespace: ran-node-observer
+  labels: {app: ran-pmu-observer}
+spec:
+  selector: {app: ran-pmu-observer}
+  ports:
+    - {name: metrics, port: 9912, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ran-pmu-observer
+  namespace: ran-node-observer
+spec:
+  selector:
+    matchLabels: {app: ran-pmu-observer}
+  endpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

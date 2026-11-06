@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+#
+# ran-nic-observer: the same exporter with COLLECTORS=nic, in the host network namespace, for the
+# fronthaul NICs: per-VF packets/bytes/drops, physical port counters and SFP/QSFP optics.
+# Separate from ran-node-observer so that the node part keeps its capability-free SCC.
+---
+# Host network, to see the PFs. CAP_NET_ADMIN only because the kernel requires it to read a module
+# EEPROM (ethtool -m); the exporter only sends "get" requests. Root, because Kubernetes gives
+# added capabilities to root processes only. Without the optics (OPTICS=false), remove NET_ADMIN
+# here and in the DaemonSet, and the uid 0 requirement.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: ran-nic-observer
+allowHostNetwork: true
+allowHostPorts: true
+allowHostPID: false
+allowHostIPC: false
+allowHostDirVolumePlugin: false
+allowPrivilegedContainer: false
+allowPrivilegeEscalation: false
+allowedCapabilities: [NET_ADMIN]
+defaultAddCapabilities: []
+requiredDropCapabilities: []
+readOnlyRootFilesystem: true
+runAsUser:
+  type: MustRunAs
+  uid: 0
+seLinuxContext:
+  type: MustRunAs
+fsGroup:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+seccompProfiles: [runtime/default]
+volumes: [configMap]
+users: []
+groups: []
+priority: null
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ran-nic-observer
+  namespace: ran-node-observer
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ran-nic-observer-scc
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [ran-nic-observer]
+    verbs: [use]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ran-nic-observer-scc
+  namespace: ran-node-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ran-nic-observer-scc
+subjects:
+  - kind: ServiceAccount
+    name: ran-nic-observer
+    namespace: ran-node-observer
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ran-nic-observer
+  namespace: ran-node-observer
+  labels: {app: ran-nic-observer}
+spec:
+  selector:
+    matchLabels: {app: ran-nic-observer}
+  template:
+    metadata:
+      labels: {app: ran-nic-observer}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+        openshift.io/required-scc: ran-nic-observer
+    spec:
+      serviceAccountName: ran-nic-observer
+      automountServiceAccountToken: false
+      hostNetwork: true
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsUser: 0
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: exporter
+          image: registry.access.redhat.com/ubi9/ubi:latest
+          command: [python3, -I, -B, /opt/ran-node-observer/exporter.py]
+          env:
+            - {name: COLLECTORS, value: nic}
+            - {name: PORT, value: "9911"}
+            # Listen on the node's cluster IP only, not on every host interface (fronthaul included)
+            - name: BIND_ADDRESS
+              valueFrom: {fieldRef: {fieldPath: status.hostIP}}
+            # Interfaces reported: empty = the SR-IOV PFs (sriov_numvfs > 0), or a regex of names
+            - {name: NIC_INTERFACES, value: ""}
+            - {name: OPTICS, value: "true"}
+          ports:
+            - {name: metrics, containerPort: 9911}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [NET_ADMIN]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /opt/ran-node-observer, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: ran-node-observer-script}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ran-nic-observer
+  namespace: ran-node-observer
+  labels: {app: ran-nic-observer}
+spec:
+  selector: {app: ran-nic-observer}
+  ports:
+    - {name: metrics, port: 9911, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ran-nic-observer
+  namespace: ran-node-observer
+spec:
+  selector:
+    matchLabels: {app: ran-nic-observer}
+  endpoints:
+    - port: metrics
+      interval: 15s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

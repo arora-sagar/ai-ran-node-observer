@@ -1,0 +1,268 @@
+{
+  "title": "RAN node: hardware counters and GPU",
+  "uid": "ran-node-observer-hardware",
+  "editable": false,
+  "schemaVersion": 14,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "tags": [
+    "ran"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "label": "Data Source",
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "name": "node",
+        "label": "node",
+        "type": "query",
+        "datasource": "$datasource",
+        "query": "label_values(ran_node_info, node)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "title": "Hardware counters (ran-pmu-observer)",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 25,
+          "type": "graph",
+          "title": "Isolated cpus: instructions per cycle (hardware counters)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"inst_retired\"}[1m])) / sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"cpu_cycles\"}[1m]))",
+              "legendFormat": "{{node}} cpu {{cpu}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 26,
+          "type": "graph",
+          "title": "Isolated cpus: cache misses per 1000 instructions",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "1000 * sum by (node, cpu, event) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=~\"l1d_cache_refill|l2d_cache_refill|ll_cache_miss_rd\"}[1m])) / on (node, cpu) group_left sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"inst_retired\"}[1m]))",
+              "legendFormat": "{{node}} cpu {{cpu}} {{event}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 27,
+          "type": "graph",
+          "title": "Isolated cpus: last-level cache read miss ratio",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"ll_cache_miss_rd\"}[1m])) / sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"ll_cache_rd\"}[1m]))",
+              "legendFormat": "{{node}} cpu {{cpu}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 28,
+          "type": "graph",
+          "title": "Memory traffic per socket (GB/s, Grace SCF PMU)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"cmem_rd_data\"}[1m])) * 32 / 1e9",
+              "legendFormat": "{{node}} {{pmu}} read",
+              "refId": "A"
+            },
+            {
+              "expr": "sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"cmem_wr_total_bytes\"}[1m])) / 1e9",
+              "legendFormat": "{{node}} {{pmu}} write",
+              "refId": "B"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 29,
+          "type": "graph",
+          "title": "System-level cache refill ratio per socket (Grace SCF PMU)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"scf_cache_refill\"}[1m])) / sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"scf_cache\"}[1m]))",
+              "legendFormat": "{{node}} {{pmu}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 30,
+          "type": "graph",
+          "title": "GPU access to CPU memory over NVLink-C2C (GB/s)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, pmu, event) (rate(ran_pmu_uncore_events_total{node=~\"$node\",pmu=~\"nvidia_nvlink_c2c.*\",event=~\"rd_bytes_loc|wr_bytes_loc\"}[1m])) / 1e9",
+              "legendFormat": "{{node}} {{pmu}} {{event}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "GPU (DCGM exporter)",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 10,
+          "type": "graph",
+          "title": "GPU / MIG slice: graphics engine active (DCGM exporter)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "DCGM_FI_PROF_GR_ENGINE_ACTIVE",
+              "legendFormat": "{{Hostname}} gpu{{gpu}} {{GPU_I_PROFILE}} {{GPU_I_ID}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 11,
+          "type": "graph",
+          "title": "GPU: power (W) and memory used (MiB)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "DCGM_FI_DEV_POWER_USAGE or DCGM_FI_DEV_FB_USED",
+              "legendFormat": "{{Hostname}} gpu{{gpu}} {{GPU_I_ID}} {{__name__}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    }
+  ]
+}

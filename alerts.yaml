@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+#
+# Alerts on what breaks a cell: PTP leaving lock or jumping, fronthaul packets dropped, DU threads
+# preempted. Evaluated by user workload monitoring, which also sees the PTP operator's metrics.
+# Thresholds are starting points: tune them to the O-RU and the timing class of the deployment.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ran-observer
+  namespace: ran-node-observer
+spec:
+  groups:
+    - name: ran-observer
+      rules:
+        - alert: PtpOffsetJump
+          # max_offset is the largest offset of each ptp4l/phc2sys summary interval, so it catches
+          # jumps that fall between two scrapes of the offset
+          expr: abs(openshift_ptp_max_offset_ns) > 100
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: "PTP offset {{ $value }} ns on {{ $labels.node }} {{ $labels.iface }} ({{ $labels.from }})"
+        - alert: PtpClockNotLocked
+          # openshift_ptp_clock_state: 1 locked, 0 freerun, 2 holdover
+          expr: openshift_ptp_clock_state != 1
+          for: 30s
+          labels: {severity: critical}
+          annotations:
+            summary: "PTP clock not locked on {{ $labels.node }} {{ $labels.iface }} (state {{ $value }})"
+        - alert: FronthaulVfDropping
+          expr: sum by (node, interface, vf, pci_address, direction) (rate(ran_nic_vf_dropped_total[2m])) > 0
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: "VF {{ $labels.pci_address }} on {{ $labels.node }} drops {{ $value }} {{ $labels.direction }} packets/s"
+        - alert: FronthaulPortDropping
+          expr: sum by (node, interface, stat) (rate(ran_nic_port_stat_total{stat=~".*discard.*|.*out_of_buffer|.*crc.*|.*err.*"}[2m])) > 0
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.interface }} on {{ $labels.node }}: {{ $labels.stat }} rising ({{ $value }}/s)"
+        - alert: FronthaulLinkFlap
+          expr: increase(ran_nic_carrier_changes_total[5m]) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "Link of {{ $labels.interface }} on {{ $labels.node }} went down/up"
+        - alert: RanThreadPreempted
+          expr: sum by (node, process, thread) (rate(ran_thread_context_switches_total{kind="involuntary"}[2m])) > 0
+            and on(node, process, thread) max by (node, process, thread) (ran_thread_rt_priority) > 0
+          for: 1m
+          labels: {severity: warning}
+          annotations:
+            summary: "Real-time thread {{ $labels.process }}/{{ $labels.thread }} on {{ $labels.node }} is preempted ({{ $value }}/s)"
+---
+# Which RAN run a series belongs to. The exporter knows a thread's pod only by UID (from its cgroup);
+# these rules join that UID with kube-state-metrics, kept to the pods that run RAN threads. A run is a
+# pod instance (new pod = new UID); a container restart inside it keeps the UID and changes
+# container_id. Evaluated by Thanos Ruler (no leaf-prometheus scope label), which sees both the
+# platform's kube-state-metrics and this exporter. ran_pod / ran_namespace, because the scraped
+# series already carry pod / namespace of the exporter itself.
+#   rate(ran_thread_context_switches_total[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ran-runs
+  namespace: ran-node-observer
+spec:
+  groups:
+    - name: ran-runs
+      interval: 30s
+      rules:
+        - record: ran_run_info
+          expr: |
+            max by (pod_uid, ran_namespace, ran_pod, node, created_by_name) (
+              label_replace(label_replace(label_replace(kube_pod_info,
+                "pod_uid", "$1", "uid", "(.+)"), "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)")
+            )
+            * on (pod_uid) group_left () max by (pod_uid) (ran_thread_info)
+        - record: ran_run_container_info
+          # image per container of a run; container_id cut to the 12 characters the exporter reports
+          expr: |
+            max by (ran_namespace, ran_pod, container, image, container_id) (
+              label_replace(label_replace(label_replace(kube_pod_container_info{container_id!=""},
+                "container_id", "$1", "container_id", ".*://(.{12}).*"), "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)")
+            )
+            * on (ran_namespace, ran_pod) group_left () max by (ran_namespace, ran_pod) (ran_run_info)
+        - record: ran_run_start_time_seconds
+          expr: |
+            max by (ran_namespace, ran_pod) (
+              label_replace(label_replace(kube_pod_start_time, "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)")
+            )
+            * on (ran_namespace, ran_pod) group_left () max by (ran_namespace, ran_pod) (ran_run_info)

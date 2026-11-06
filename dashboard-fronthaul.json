@@ -1,0 +1,313 @@
+{
+  "title": "RAN node: fronthaul and PTP",
+  "uid": "ran-node-observer-fronthaul",
+  "editable": false,
+  "schemaVersion": 14,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "tags": [
+    "ran"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "label": "Data Source",
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "name": "node",
+        "label": "node",
+        "type": "query",
+        "datasource": "$datasource",
+        "query": "label_values(ran_node_info, node)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "title": "Fronthaul NICs",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 15,
+          "type": "graph",
+          "title": "Fronthaul VFs: packets /s (as the PF counts them)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, pci_address, direction) (rate(ran_nic_vf_packets_total{node=~\"$node\"}[2m]))",
+              "legendFormat": "{{node}} {{pci_address}} {{direction}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 16,
+          "type": "graph",
+          "title": "Fronthaul VFs: dropped packets /s",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, pci_address, direction) (rate(ran_nic_vf_dropped_total{node=~\"$node\"}[2m]))",
+              "legendFormat": "{{node}} {{pci_address}} {{direction}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 17,
+          "type": "graph",
+          "title": "Fronthaul ports: drops and errors /s (ethtool -S)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, interface, stat) (rate(ran_nic_port_stat_total{node=~\"$node\", stat=~\".*discard.*|.*out_of_buffer|.*crc.*|.*err.*\"}[2m])) > 0",
+              "legendFormat": "{{node}} {{interface}} {{stat}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 18,
+          "type": "graph",
+          "title": "Fronthaul ports: received packets /s (physical)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, interface) (rate(ran_nic_port_stat_total{node=~\"$node\", stat=\"rx_packets_phy\"}[2m]))",
+              "legendFormat": "{{node}} {{interface}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 24,
+          "type": "graph",
+          "title": "Fronthaul links: up/down transitions (5 min)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "increase(ran_nic_carrier_changes_total{node=~\"$node\"}[5m])",
+              "legendFormat": "{{node}} {{interface}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Optics and PTP",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 19,
+          "type": "graph",
+          "title": "Optics: RX and TX power (dBm)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "10 * log10(1000 * (ran_nic_optics_rx_power_watts{node=~\"$node\"} > 0)) or label_replace(10 * log10(1000 * (ran_nic_optics_tx_power_watts{node=~\"$node\"} > 0)), \"dir\", \"tx\", \"\", \"\")",
+              "legendFormat": "{{node}} {{interface}} lane{{lane}} {{dir}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 20,
+          "type": "graph",
+          "title": "Optics: module temperature (\u00b0C) and laser bias (mA)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "ran_nic_optics_temperature_celsius{node=~\"$node\"} or 1000 * ran_nic_optics_tx_bias_amperes{node=~\"$node\"}",
+              "legendFormat": "{{node}} {{interface}} {{__name__}} {{lane}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 21,
+          "type": "graph",
+          "title": "PTP: largest offset per interval (ns) \u2014 jumps",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "openshift_ptp_max_offset_ns",
+              "legendFormat": "{{node}} {{iface}} {{from}} {{process}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 22,
+          "type": "graph",
+          "title": "PTP: offset (ns)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "openshift_ptp_offset_ns",
+              "legendFormat": "{{node}} {{iface}} {{from}} {{process}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 23,
+          "type": "graph",
+          "title": "PTP: clock state (1 locked, 0 freerun, 2 holdover)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "openshift_ptp_clock_state",
+              "legendFormat": "{{node}} {{iface}} {{process}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    }
+  ]
+}

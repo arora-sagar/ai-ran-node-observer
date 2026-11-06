@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MIT
+#
+# ran-node-observer: read-only node exporter for RAN real-time behaviour (see exporter.py), scraped
+# by OpenShift user workload monitoring. Applied with kustomization.yaml, which adds the script
+# and the console dashboard as ConfigMaps.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ran-node-observer
+  annotations:
+    # With workload partitioning (single-node RAN clusters), lets the pod below run on the
+    # reserved (housekeeping) cpus instead of the shared pool. No effect elsewhere.
+    workload.openshift.io/allowed: management
+---
+# What the exporter is allowed, and nothing more: see the other processes (hostPID) and read
+# them. No capability, no privilege, no host network/IPC/ports, no host path: /proc and /sys of
+# the container already show the host's cpu, interrupt and process files, read-only.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: ran-node-observer
+allowHostPID: true
+allowHostIPC: false
+allowHostNetwork: false
+allowHostPorts: false
+allowHostDirVolumePlugin: false
+allowPrivilegedContainer: false
+allowPrivilegeEscalation: false
+allowedCapabilities: []
+defaultAddCapabilities: []
+requiredDropCapabilities: [ALL]
+readOnlyRootFilesystem: true
+runAsUser:
+  type: MustRunAsNonRoot
+# container_t like any pod, but with every MCS category, so that it may read the /proc files of
+# the processes of other pods (each pod has its own categories). The DU pods must be container_t
+# too, i.e. not privileged; see README.md for the alternative.
+seLinuxContext:
+  type: MustRunAs
+  seLinuxOptions:
+    type: container_t
+    level: s0:c0.c1023
+fsGroup:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+seccompProfiles: [runtime/default]
+volumes: [configMap]
+users: []
+groups: []
+priority: null
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ran-node-observer
+  namespace: ran-node-observer
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ran-node-observer-scc
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [ran-node-observer]
+    verbs: [use]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ran-node-observer-scc
+  namespace: ran-node-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ran-node-observer-scc
+subjects:
+  - kind: ServiceAccount
+    name: ran-node-observer
+    namespace: ran-node-observer
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ran-node-observer
+  namespace: ran-node-observer
+  labels: {app: ran-node-observer}
+spec:
+  selector:
+    matchLabels: {app: ran-node-observer}
+  template:
+    metadata:
+      labels: {app: ran-node-observer}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+        openshift.io/required-scc: ran-node-observer
+    spec:
+      serviceAccountName: ran-node-observer
+      automountServiceAccountToken: false
+      hostPID: true
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile: {type: RuntimeDefault}
+        seLinuxOptions: {type: container_t, level: s0:c0.c1023}
+      containers:
+        - name: exporter
+          # UBI ships python3 (standard library only is used)
+          image: registry.access.redhat.com/ubi9/ubi:latest
+          command: [python3, -I, -B, /opt/ran-node-observer/exporter.py]
+          env:
+            - name: WATCH_PROCESSES
+              value: nr-softmodem|odu|gnb|cuphycontroller.*
+            # Reading the frequency of an isolated Grace cpu sends it an IPI: off by default
+            - name: CPUFREQ_ON_ISOLATED_CPUS
+              value: "false"
+          ports:
+            - {name: metrics, containerPort: 9910}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /opt/ran-node-observer, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: ran-node-observer-script}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ran-node-observer
+  namespace: ran-node-observer
+  labels: {app: ran-node-observer}
+spec:
+  selector: {app: ran-node-observer}
+  ports:
+    - {name: metrics, port: 9910, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ran-node-observer
+  namespace: ran-node-observer
+spec:
+  selector:
+    matchLabels: {app: ran-node-observer}
+  endpoints:
+    - port: metrics
+      interval: 15s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

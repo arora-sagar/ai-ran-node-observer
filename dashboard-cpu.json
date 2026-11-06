@@ -1,0 +1,181 @@
+{
+  "title": "RAN node: isolated cpus",
+  "uid": "ran-node-observer-cpu",
+  "editable": false,
+  "schemaVersion": 14,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "tags": [
+    "ran"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "label": "Data Source",
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "name": "node",
+        "label": "node",
+        "type": "query",
+        "datasource": "$datasource",
+        "query": "label_values(ran_node_info, node)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "title": "Isolated cpus: noise, idle and frequency",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 5,
+          "type": "graph",
+          "title": "Isolated cpus: interrupts /s by source, top 15 (beyond the local timer, this is noise)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "topk(15, sum by (node, source, description) (rate(ran_cpu_interrupts_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0)))",
+              "legendFormat": "{{node}} {{source}} {{description}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 6,
+          "type": "graph",
+          "title": "Isolated cpus: interrupts /s per cpu",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, cpu) (rate(ran_cpu_interrupts_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0))",
+              "legendFormat": "{{node}} cpu{{cpu}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 7,
+          "type": "graph",
+          "title": "Isolated cpus: softirqs /s by type",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, source) (rate(ran_cpu_softirqs_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0)) > 0",
+              "legendFormat": "{{node}} {{source}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 9,
+          "type": "graph",
+          "title": "Isolated cpus: share of time in each idle state",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, cpu, state) (rate(ran_cpu_idle_state_seconds_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0))",
+              "legendFormat": "{{node}} cpu{{cpu}} {{state}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 8,
+          "type": "graph",
+          "title": "Cpu frequency (MHz; isolated Grace cpus only with CPUFREQ_ON_ISOLATED_CPUS=true)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "ran_cpu_frequency_hertz{node=~\"$node\"} / 1e6",
+              "legendFormat": "{{node}} cpu{{cpu}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    }
+  ]
+}
