@@ -6,6 +6,9 @@
 
 ### Added
 
+- `AGENTS.md`: guidance for coding agents (file map, checks to run, known pitfalls), and the
+  rule that AI tools are credited with `Assisted-by:`, never `Co-Authored-By:` (also in
+  `CONTRIBUTING.md`).
 - `alerts.yaml`: recording rules `ran_run_info`, `ran_run_container_info` and
   `ran_run_start_time_seconds` (PrometheusRule `ran-runs`, Thanos Ruler) that tie a thread's
   `pod_uid` to the pod, namespace, image and start time of its run (OAI, OCUDU or Aerial pod).

@@ -125,6 +125,9 @@ Check the pod logs (empty when all is well) and `ran_observer_read_errors_total`
 Describe what the change shows that was not visible before, on which hardware and kernel it was
 tested (`ran_node_info` output is enough), and which of the checks above you ran.
 
+If an AI tool helped, credit it with an `Assisted-by:` trailer (e.g. `Assisted-by: Claude Code`),
+never `Co-Authored-By:`; AI tools are not listed as authors.
+
 ## Authors
 
 - Sagar Arora <sagar.arora@openairinterface.org>

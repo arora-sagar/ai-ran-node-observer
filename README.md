@@ -37,6 +37,8 @@ telemetry) are out of scope here: collect them from the DU side.
 | `ran_node_hugepages{size,kind}`, `ran_node_pmu_info{pmu}` | Huge pages; PMUs available for memory bandwidth / cache counters |
 | `ran_observer_read_errors_total{what}` | Files it could not read (see SELinux below) |
 
+Recording rules (`alerts.yaml`, `ran-runs`) name the RAN pod of each thread: `ran_run_info{pod_uid,ran_pod,ran_namespace}`, `ran_run_container_info{image,container_id}`, `ran_run_start_time_seconds`; see `METRICS.md`.
+
 `ran-nic-observer`, for the SR-IOV PFs (or the interfaces in `NIC_INTERFACES`):
 
 | Metric | What it shows |
