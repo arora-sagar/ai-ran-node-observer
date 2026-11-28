@@ -2,7 +2,7 @@
 #
 # ran-pmu-observer: the same exporter with COLLECTORS=pmu, for hardware counters: per-cpu IPC and
 # L1D/L2D/last-level cache misses, and on Grace the socket's memory traffic and system-level cache.
-# Separate from ran-node-observer so that the node part keeps its capability-free SCC.
+# Separate from ai-ran-node-observer so that the node part keeps its capability-free SCC.
 ---
 # CAP_PERFMON: the kernel requires it (or perf_event_paranoid <= 0) to count events of a whole cpu.
 # Root, because Kubernetes gives added capabilities to root processes only.
@@ -49,7 +49,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: ran-pmu-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -66,7 +66,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: ran-pmu-observer-scc
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -74,13 +74,13 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: ran-pmu-observer
-    namespace: ran-node-observer
+    namespace: ai-ran-node-observer
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: ran-pmu-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
   labels: {app: ran-pmu-observer}
 spec:
   selector:
@@ -104,13 +104,15 @@ spec:
       containers:
         - name: exporter
           image: registry.access.redhat.com/ubi9/ubi:latest
-          command: [python3, -I, -B, /opt/ran-node-observer/exporter.py]
+          command: [python3, -I, -B, /opt/ai-ran-node-observer/exporter.py]
           env:
             - {name: COLLECTORS, value: pmu}
             - {name: PORT, value: "9912"}
             # Defaults for Grace; see exporter.py. Each scrape reads every counted cpu once (one IPI
-            # per cpu). To keep the DU's isolated cpus out, list the others, e.g. "0-3".
+            # per cpu). Empty: every cpu but the isolated/nohz_full ones (the DU's). To count the DU's
+            # cores during an investigation, set PMU_ON_ISOLATED_CPUS to "true" (or list cpus here).
             - {name: PMU_CPUS, value: ""}
+            - {name: PMU_ON_ISOLATED_CPUS, value: "false"}
           ports:
             - {name: metrics, containerPort: 9912}
           readinessProbe:
@@ -123,16 +125,16 @@ spec:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {memory: 128Mi}
           volumeMounts:
-            - {name: script, mountPath: /opt/ran-node-observer, readOnly: true}
+            - {name: script, mountPath: /opt/ai-ran-node-observer, readOnly: true}
       volumes:
         - name: script
-          configMap: {name: ran-node-observer-script}
+          configMap: {name: ai-ran-node-observer-script}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: ran-pmu-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
   labels: {app: ran-pmu-observer}
 spec:
   selector: {app: ran-pmu-observer}
@@ -143,7 +145,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: ran-pmu-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
 spec:
   selector:
     matchLabels: {app: ran-pmu-observer}

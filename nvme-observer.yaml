@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+#
+# ran-nvme-observer: the same exporter with COLLECTORS=nvme, for the SMART / health log of each NVMe
+# drive (wear, spare blocks, media errors, temperature). Opt-in: it is the only privileged part of
+# the observer. Deploy it with `oc apply -f nvme-observer.yaml` after `oc apply -k .`.
+---
+# Privileged: the kernel requires CAP_SYS_ADMIN for NVMe admin commands (Get Log Page), and the
+# container must open /dev/nvme*, which Kubernetes gives only to privileged containers (it has no
+# --device; the device cgroup denies host devices to the others). What the code does with it: one
+# read-only Get Log Page (02h, SMART / health) per controller per scrape, every 5 minutes. No host
+# namespaces, a read-only root filesystem, and /dev read-only.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: ran-nvme-observer
+allowHostNetwork: false
+allowHostPorts: false
+allowHostPID: false
+allowHostIPC: false
+allowHostDirVolumePlugin: true
+allowPrivilegedContainer: true
+allowPrivilegeEscalation: true
+allowedCapabilities: [SYS_ADMIN]
+defaultAddCapabilities: []
+requiredDropCapabilities: []
+readOnlyRootFilesystem: true
+runAsUser:
+  type: MustRunAs
+  uid: 0
+seLinuxContext:
+  type: MustRunAs
+  seLinuxOptions:
+    type: spc_t
+fsGroup:
+  type: RunAsAny
+supplementalGroups:
+  type: RunAsAny
+volumes: [configMap, hostPath]
+users: []
+groups: []
+priority: null
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ran-nvme-observer
+  namespace: ai-ran-node-observer
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ran-nvme-observer-scc
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [ran-nvme-observer]
+    verbs: [use]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ran-nvme-observer-scc
+  namespace: ai-ran-node-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ran-nvme-observer-scc
+subjects:
+  - kind: ServiceAccount
+    name: ran-nvme-observer
+    namespace: ai-ran-node-observer
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ran-nvme-observer
+  namespace: ai-ran-node-observer
+  labels: {app: ran-nvme-observer}
+spec:
+  selector:
+    matchLabels: {app: ran-nvme-observer}
+  template:
+    metadata:
+      labels: {app: ran-nvme-observer}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+        openshift.io/required-scc: ran-nvme-observer
+    spec:
+      serviceAccountName: ran-nvme-observer
+      automountServiceAccountToken: false
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsUser: 0
+      containers:
+        - name: exporter
+          image: registry.access.redhat.com/ubi9/ubi:latest
+          command: [python3, -I, -B, /opt/ai-ran-node-observer/exporter.py]
+          env:
+            - {name: COLLECTORS, value: nvme}
+            - {name: PORT, value: "9913"}
+          ports:
+            - {name: metrics, containerPort: 9913}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          securityContext:
+            privileged: true
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: script, mountPath: /opt/ai-ran-node-observer, readOnly: true}
+            - {name: dev, mountPath: /dev, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: ai-ran-node-observer-script}
+        - name: dev
+          hostPath: {path: /dev, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ran-nvme-observer
+  namespace: ai-ran-node-observer
+  labels: {app: ran-nvme-observer}
+spec:
+  selector: {app: ran-nvme-observer}
+  ports:
+    - {name: metrics, port: 9913, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ran-nvme-observer
+  namespace: ai-ran-node-observer
+spec:
+  selector:
+    matchLabels: {app: ran-nvme-observer}
+  endpoints:
+    - port: metrics
+      # wear and error counters move over days; no need to query the drives more often
+      interval: 5m
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

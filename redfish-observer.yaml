@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+#
+# ran-redfish-observer: the same exporter with COLLECTORS=redfish, reading the server's BMC over its
+# Redfish API (temperatures, fans, power supplies, health, firmware, event log). Opt-in, one per BMC.
+# No privileges: it only needs network access to the BMC and a read-only BMC account.
+#
+#   oc -n ai-ran-node-observer create secret generic ran-redfish \
+#     --from-literal=url=https://<bmc-address> --from-literal=username=<read-only user> \
+#     --from-literal=password=<password> --from-file=ca.crt=<bmc certificate>
+#   oc apply -f redfish-observer.yaml        # after oc apply -k .; set REDFISH_NODE below first
+#
+# The BMC certificate (Supermicro: self-signed) can be fetched with
+#   openssl s_client -connect <bmc-address>:443 </dev/null 2>/dev/null | openssl x509 > bmc.crt
+# check its fingerprint on the BMC web page before trusting it.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ran-redfish-observer
+  namespace: ai-ran-node-observer
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ran-redfish-observer
+  namespace: ai-ran-node-observer
+  labels: {app: ran-redfish-observer}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ran-redfish-observer}
+  template:
+    metadata:
+      labels: {app: ran-redfish-observer}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+    spec:
+      serviceAccountName: ran-redfish-observer
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: exporter
+          image: registry.access.redhat.com/ubi9/ubi:latest
+          command: [python3, -I, -B, /opt/ai-ran-node-observer/exporter.py]
+          env:
+            - {name: COLLECTORS, value: redfish}
+            - {name: PORT, value: "9914"}
+            # the node this BMC belongs to: its metrics get this "node" label, as the node's own metrics
+            - {name: REDFISH_NODE, value: gracehopper6-oai.snoai.cs.eurecom.fr}
+            - {name: REDFISH_CA_FILE, value: /etc/redfish/ca.crt}
+            - name: REDFISH_URL
+              valueFrom: {secretKeyRef: {name: ran-redfish, key: url}}
+            - name: REDFISH_USERNAME
+              valueFrom: {secretKeyRef: {name: ran-redfish, key: username}}
+            - name: REDFISH_PASSWORD
+              valueFrom: {secretKeyRef: {name: ran-redfish, key: password}}
+          ports:
+            - {name: metrics, containerPort: 9914}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {memory: 64Mi}
+          volumeMounts:
+            - {name: script, mountPath: /opt/ai-ran-node-observer, readOnly: true}
+            - {name: ca, mountPath: /etc/redfish, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: ai-ran-node-observer-script}
+        - name: ca
+          secret:
+            secretName: ran-redfish
+            items: [{key: ca.crt, path: ca.crt}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ran-redfish-observer
+  namespace: ai-ran-node-observer
+  labels: {app: ran-redfish-observer}
+spec:
+  selector: {app: ran-redfish-observer}
+  ports:
+    - {name: metrics, port: 9914, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ran-redfish-observer
+  namespace: ai-ran-node-observer
+spec:
+  selector:
+    matchLabels: {app: ran-redfish-observer}
+  endpoints:
+    - port: metrics
+      # BMCs answer slowly (a walk takes seconds) and these values move slowly: once a minute is enough
+      interval: 60s
+      scrapeTimeout: 50s
+      # keep the exporter's "node" label (the BMC's server), not the node the pod runs on
+      honorLabels: true

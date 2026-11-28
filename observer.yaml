@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MIT
 #
-# ran-node-observer: read-only node exporter for RAN real-time behaviour (see exporter.py), scraped
+# ai-ran-node-observer: read-only node exporter for RAN real-time behaviour (see exporter.py), scraped
 # by OpenShift user workload monitoring. Applied with kustomization.yaml, which adds the script
 # and the console dashboard as ConfigMaps.
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: ran-node-observer
+  name: ai-ran-node-observer
   annotations:
     # With workload partitioning (single-node RAN clusters), lets the pod below run on the
     # reserved (housekeeping) cpus instead of the shared pool. No effect elsewhere.
@@ -19,7 +19,7 @@ metadata:
 apiVersion: security.openshift.io/v1
 kind: SecurityContextConstraints
 metadata:
-  name: ran-node-observer
+  name: ai-ran-node-observer
 allowHostPID: true
 allowHostIPC: false
 allowHostNetwork: false
@@ -54,51 +54,51 @@ priority: null
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: ran-node-observer
-  namespace: ran-node-observer
+  name: ai-ran-node-observer
+  namespace: ai-ran-node-observer
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: ran-node-observer-scc
+  name: ai-ran-node-observer-scc
 rules:
   - apiGroups: [security.openshift.io]
     resources: [securitycontextconstraints]
-    resourceNames: [ran-node-observer]
+    resourceNames: [ai-ran-node-observer]
     verbs: [use]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: ran-node-observer-scc
-  namespace: ran-node-observer
+  name: ai-ran-node-observer-scc
+  namespace: ai-ran-node-observer
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: ran-node-observer-scc
+  name: ai-ran-node-observer-scc
 subjects:
   - kind: ServiceAccount
-    name: ran-node-observer
-    namespace: ran-node-observer
+    name: ai-ran-node-observer
+    namespace: ai-ran-node-observer
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: ran-node-observer
-  namespace: ran-node-observer
-  labels: {app: ran-node-observer}
+  name: ai-ran-node-observer
+  namespace: ai-ran-node-observer
+  labels: {app: ai-ran-node-observer}
 spec:
   selector:
-    matchLabels: {app: ran-node-observer}
+    matchLabels: {app: ai-ran-node-observer}
   template:
     metadata:
-      labels: {app: ran-node-observer}
+      labels: {app: ai-ran-node-observer}
       annotations:
         target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
-        openshift.io/required-scc: ran-node-observer
+        openshift.io/required-scc: ai-ran-node-observer
     spec:
-      serviceAccountName: ran-node-observer
+      serviceAccountName: ai-ran-node-observer
       automountServiceAccountToken: false
       hostPID: true
       tolerations:
@@ -112,7 +112,7 @@ spec:
         - name: exporter
           # UBI ships python3 (standard library only is used)
           image: registry.access.redhat.com/ubi9/ubi:latest
-          command: [python3, -I, -B, /opt/ran-node-observer/exporter.py]
+          command: [python3, -I, -B, /opt/ai-ran-node-observer/exporter.py]
           env:
             - name: WATCH_PROCESSES
               value: nr-softmodem|odu|gnb|cuphycontroller.*
@@ -131,30 +131,30 @@ spec:
             requests: {cpu: 20m, memory: 32Mi}
             limits: {memory: 128Mi}
           volumeMounts:
-            - {name: script, mountPath: /opt/ran-node-observer, readOnly: true}
+            - {name: script, mountPath: /opt/ai-ran-node-observer, readOnly: true}
       volumes:
         - name: script
-          configMap: {name: ran-node-observer-script}
+          configMap: {name: ai-ran-node-observer-script}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: ran-node-observer
-  namespace: ran-node-observer
-  labels: {app: ran-node-observer}
+  name: ai-ran-node-observer
+  namespace: ai-ran-node-observer
+  labels: {app: ai-ran-node-observer}
 spec:
-  selector: {app: ran-node-observer}
+  selector: {app: ai-ran-node-observer}
   ports:
     - {name: metrics, port: 9910, targetPort: metrics}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: ran-node-observer
-  namespace: ran-node-observer
+  name: ai-ran-node-observer
+  namespace: ai-ran-node-observer
 spec:
   selector:
-    matchLabels: {app: ran-node-observer}
+    matchLabels: {app: ai-ran-node-observer}
   endpoints:
     - port: metrics
       interval: 15s

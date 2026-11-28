@@ -2,7 +2,7 @@
 #
 # ran-nic-observer: the same exporter with COLLECTORS=nic, in the host network namespace, for the
 # fronthaul NICs: per-VF packets/bytes/drops, physical port counters and SFP/QSFP optics.
-# Separate from ran-node-observer so that the node part keeps its capability-free SCC.
+# Separate from ai-ran-node-observer so that the node part keeps its capability-free SCC.
 ---
 # Host network, to see the PFs. CAP_NET_ADMIN only because the kernel requires it to read a module
 # EEPROM (ethtool -m); the exporter only sends "get" requests. Root, because Kubernetes gives
@@ -42,7 +42,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: ran-nic-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -59,7 +59,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: ran-nic-observer-scc
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -67,13 +67,13 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: ran-nic-observer
-    namespace: ran-node-observer
+    namespace: ai-ran-node-observer
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: ran-nic-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
   labels: {app: ran-nic-observer}
 spec:
   selector:
@@ -96,7 +96,7 @@ spec:
       containers:
         - name: exporter
           image: registry.access.redhat.com/ubi9/ubi:latest
-          command: [python3, -I, -B, /opt/ran-node-observer/exporter.py]
+          command: [python3, -I, -B, /opt/ai-ran-node-observer/exporter.py]
           env:
             - {name: COLLECTORS, value: nic}
             - {name: PORT, value: "9911"}
@@ -118,16 +118,16 @@ spec:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {memory: 128Mi}
           volumeMounts:
-            - {name: script, mountPath: /opt/ran-node-observer, readOnly: true}
+            - {name: script, mountPath: /opt/ai-ran-node-observer, readOnly: true}
       volumes:
         - name: script
-          configMap: {name: ran-node-observer-script}
+          configMap: {name: ai-ran-node-observer-script}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: ran-nic-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
   labels: {app: ran-nic-observer}
 spec:
   selector: {app: ran-nic-observer}
@@ -138,7 +138,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: ran-nic-observer
-  namespace: ran-node-observer
+  namespace: ai-ran-node-observer
 spec:
   selector:
     matchLabels: {app: ran-nic-observer}
