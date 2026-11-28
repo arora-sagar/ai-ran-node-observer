@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+#
+# The lab overview page, as an OpenShift Route. Deploy after the observer: oc apply -k demo-site
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-ran-lab-site
+  namespace: ai-ran-node-observer
+---
+# read-only access to the cluster's metrics through the Thanos querier, nothing else
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ai-ran-lab-site-monitoring-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-monitoring-view
+subjects:
+  - kind: ServiceAccount
+    name: ai-ran-lab-site
+    namespace: ai-ran-node-observer
+---
+# the service CA that signs thanos-querier's certificate, filled in by OpenShift
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-ran-lab-site-ca
+  namespace: ai-ran-node-observer
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+data: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-ran-lab-site
+  namespace: ai-ran-node-observer
+  labels: {app: ai-ran-lab-site}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ai-ran-lab-site}
+  template:
+    metadata:
+      labels: {app: ai-ran-lab-site}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+    spec:
+      serviceAccountName: ai-ran-lab-site
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: site
+          image: registry.access.redhat.com/ubi9/ubi:latest
+          command: [python3, -I, -B, /opt/site/site.py]
+          env:
+            - {name: CA_FILE, value: /etc/site-ca/service-ca.crt}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 5m, memory: 32Mi}
+            limits: {memory: 96Mi}
+          volumeMounts:
+            - {name: site, mountPath: /opt/site, readOnly: true}
+            - {name: ca, mountPath: /etc/site-ca, readOnly: true}
+      volumes:
+        - name: site
+          configMap: {name: ai-ran-lab-site}
+        - name: ca
+          configMap: {name: ai-ran-lab-site-ca}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-ran-lab-site
+  namespace: ai-ran-node-observer
+  labels: {app: ai-ran-lab-site}
+spec:
+  selector: {app: ai-ran-lab-site}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: ai-ran-lab
+  namespace: ai-ran-node-observer
+spec:
+  to: {kind: Service, name: ai-ran-lab-site}
+  port: {targetPort: http}
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

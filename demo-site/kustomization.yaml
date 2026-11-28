@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+#
+# oc apply -k demo-site   (after oc apply -k . for the namespace and the metrics)
+# Edit site-config.json for the pods, radios and names shown, then apply again and restart:
+#   oc -n ai-ran-node-observer rollout restart deploy/ai-ran-lab-site
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - site.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: ai-ran-lab-site
+    namespace: ai-ran-node-observer
+    files: [site.py, index.html, site-config.json]

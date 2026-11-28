@@ -1,0 +1,47 @@
+{
+  "title": "AI-RAN lab",
+  "node": "gracehopper6-oai.snoai.cs.eurecom.fr",
+  "server": "DU server",
+  "server_detail": "Supermicro ARS-111GL-NHR, NVIDIA GH200, single-node OpenShift",
+  "gpu": "NVIDIA GH200 GPU (H100, 96 GB), split into MIG slices",
+  "dus": [
+    {
+      "name": "OAI DU",
+      "kind": "oai",
+      "pod": "^duranta-oai-du-fhi72-.*",
+      "radio": "Radio 1",
+      "namespace": "aerial"
+    },
+    {
+      "name": "OCUDU DU",
+      "kind": "ocudu",
+      "pod": "^.*ocudu.*du.*",
+      "radio": "Radio 2",
+      "namespace": "aerial"
+    },
+    {
+      "name": "Aerial DU",
+      "kind": "aerial",
+      "pod": "^aerial-.*",
+      "radio": "Radio 3",
+      "namespace": "aerial"
+    }
+  ],
+  "apps": [
+    {
+      "name": "Granite LLM",
+      "kind": "llm",
+      "pod": "^.*granite.*"
+    }
+  ],
+  "switch": "Midhaul / backhaul switch",
+  "cu_site": {
+    "name": "CU and core server",
+    "detail": "Second OpenShift cluster",
+    "parts": [
+      "CU (control and user plane)",
+      "5G core network"
+    ]
+  },
+  "fronthaul_switch": "Fronthaul switch"
+}
