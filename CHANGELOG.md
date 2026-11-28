@@ -14,11 +14,69 @@
   `pod_uid` to the pod, namespace, image and start time of its run (OAI, OCUDU or Aerial pod).
 - Threads dashboard: a `run` variable (RAN pod), a table of the runs on the node, and the pod in
   the thread legends.
+- Threads dashboard: an "Aerial outcome" row from cuphycontroller's own metrics (scraped through the
+  `aerial-oai` chart's `aerial-metrics` sidecar): GPU slot processing time p99 per channel, UL
+  U-plane packets early / late and lost PRBs, PUSCH CRC error ratio. Filtered by the `run` variable.
+
+- Node collector: PCIe link speed and width (now and maximum) and AER error totals of the NICs,
+  GPUs, accelerators (FEC) and NVMe drives (`ran_pcie_*`), from world-readable sysfs files: a link
+  that trained down or keeps retrying is ageing hardware, which a slower DU would otherwise hide.
+- `nvme` collector and `nvme-observer.yaml` (opt-in, privileged): SMART / health log of each NVMe
+  drive (`ran_nvme_*`: critical warning, wear, spare, media errors, temperature), every 5 minutes.
+- `dcgm-metrics.yaml` (opt-in): DCGM exporter metrics list with GPU health fields (clock event
+  reasons, power/thermal violation time, XID, ECC, row remapping) for the GPU operator ClusterPolicy.
+- Overview dashboard (**RAN node: overview**, `dashboard-overview.json`): data coverage per source,
+  DU outcome, timing conditions, fronthaul and PTP, hardware, on one time axis, ten panels, each row
+  pointing to its detail dashboard.
+- `alerts.yaml`: group `ran-du` of recording rules `ran_du:*` that give OAI and Aerial DU metrics one
+  name per signal (deadline margin, slots over budget, UL packets late/early, lost PRBs, load).
+- `demo-site/`: lab overview page as an OpenShift Route (radios, DU server health, DU pods with their
+  MIG slice, GPU use and slot timing, the LLM, the CU site; how the data is collected; every metric
+  family with its live series count; CPU, memory, huge pages, disk and GPU memory of each DU and the
+  LLM), served by a small standard-library
+  server that runs a fixed set of queries with read-only metrics access (`cluster-monitoring-view`).
+- `redfish` collector and `redfish-observer.yaml` (opt-in, no privileges, a Deployment): the server's
+  BMC over Redfish with a read-only account (`ran_bmc_*`: inlet and component temperatures with
+  critical thresholds, fans, power supplies, component health, firmware, event log by severity).
+  Alerts `BmcUnreachable`, `BmcComponentCritical`, `BmcComponentWarning`, `BmcTemperatureNearCritical`,
+  `BmcCriticalEvent`; a **RAN node: server (BMC)** dashboard (`dashboard-server.json`: health, temperatures and margin to critical, power, fans, event log); BMC lines in the overview's
+  coverage and health tables.
+- `alerts.yaml`: group `ran-hardware` with `PcieLinkDegraded`, `PcieErrors`, `NvmeUnhealthy`,
+  `NvmeWornOut`, `GpuMemoryFailing` and `GpuXidError`.
+
+### Changed
+
+- `ran_cpu_frequency_hertz` now covers every online non-isolated cpu (with an `isolated` label), not
+  only the RAN threads' cpus: on a node whose DU cpus are all isolated it had no series, and the
+  overview's and the lab page's CPU clock stayed empty.
+- Renamed the project to `ai-ran-node-observer`: namespace, DaemonSet, SCC `ai-ran-node-observer`,
+  ConfigMaps and dashboard uids. Metric and rule names (`ran_*`, `ran_du:*`) and the `ran-nic-observer`,
+  `ran-pmu-observer`, `ran-nvme-observer` collectors keep their names. Before deploying, remove the old
+  copy: `oc delete ns ran-node-observer`, `oc delete scc ran-node-observer`,
+  `oc delete clusterrole ran-node-observer-scc`, and the `ran-node-observer-*` dashboard ConfigMaps in
+  `openshift-config-managed`.
+- `pmu` collector: isolated / `nohz_full` cpus (the DU's) are no longer counted by default, since
+  reading a cpu's counters is an IPI into it on every scrape. `PMU_ON_ISOLATED_CPUS=true` (or an
+  explicit `PMU_CPUS`) counts them again; until then the hardware dashboard's isolated-cpu panels
+  are empty.
 
 ### Fixed
 
+- Threads dashboard restarted in a loop (`TypeError: D[w.index] is undefined` in the browser
+  console): the console builds a table's columns only from `styles` entries with an `alias`, and
+  both tables had none, so sorting read a column that did not exist and the page's error
+  boundary remounted it. Both tables now list their columns.
 - Threads dashboard kept refreshing: every thread panel is now limited to its top 15 series
   (Aerial and OCUDU run hundreds of threads).
+- Threads dashboard still redrew once its graphs scrolled into view: `topk` in a range query ranks
+  at every step, so a 1 h graph drew every thread that was ever in the top 15 (hundreds). The
+  top 15 is now ranked once over 30 min (`rate(...[2m]) and topk(15, rate(...[30m]))`).
+  The `run` variable is single-select, as the `node` variable of the other dashboards, and the
+  runs table has an `id` and `refId`, as every other panel.
+- `CONTRIBUTING.md` promtool check: read both documents of `alerts.yaml`.
+- Hardware dashboard: the GPU panels were empty with dcgm-exporter 4.x, which names metrics with
+  units (`DCGM_FI_DEV_BOARD_POWER_WATTS`, `DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO`); both names are
+  queried now. The power panel no longer mixes watts and MiB of memory on one axis.
 
 ## 0.1.0 - 2026-11-03
 

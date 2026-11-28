@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MIT -->
 
-# Contributing to ran-node-observer
+# Contributing to ai-ran-node-observer
 
 Contributions are welcome: new metrics, fixes, dashboard panels, alerts, documentation, and
 reports of what the exporter shows (or misses) on other nodes, NICs and RAN stacks.
@@ -75,6 +75,14 @@ docker run --rm --cap-drop ALL --cap-add PERFMON --read-only \
 On hybrid Intel cpus the core PMU is `cpu_core` instead of `cpu`. Errors opening a counter are
 printed once per PMU on stderr and counted in `ran_observer_read_errors_total{what="perf_event_open"}`.
 
+**3b. The nvme collector.** It needs `CAP_SYS_ADMIN` and the drive's device (`ls /dev/nvme?`):
+
+```bash
+docker run --rm --cap-drop ALL --cap-add SYS_ADMIN --device /dev/nvme0 --read-only \
+  -v "$PWD/exporter.py:/e.py:ro" -e COLLECTORS=nvme \
+  registry.access.redhat.com/ubi9/ubi:latest python3 -I -B /e.py --once | grep ran_nvme
+```
+
 **4. The HTTP server**, as Prometheus scrapes it:
 
 ```bash
@@ -96,7 +104,8 @@ dashboard panel (needs PyYAML for the extraction, and podman or docker for promt
 mkdir -p .check
 python3 - <<'EOF'
 import glob, json, yaml
-yaml.safe_dump(yaml.safe_load(open("alerts.yaml"))["spec"], open(".check/alerts.yaml", "w"))
+yaml.safe_dump({"groups": [g for d in yaml.safe_load_all(open("alerts.yaml")) if d
+                            for g in d["spec"]["groups"]]}, open(".check/alerts.yaml", "w"))
 exprs = [t["expr"].replace("$node", ".*") for f in sorted(glob.glob("dashboard-*.json"))
          for r in json.load(open(f))["rows"] for p in r["panels"] for t in p.get("targets", [])]
 yaml.safe_dump({"groups": [{"name": "dashboards", "rules": [{"record": f"dashboard:q{i}", "expr": e}
@@ -117,7 +126,7 @@ redrawing in the console. A new dashboard file also needs its own ConfigMap in `
 ## Testing on OpenShift
 
 See "Deploy on OpenShift" in `README.md`. After a change to `exporter.py` or a dashboard:
-`oc apply -k .` and `oc -n ran-node-observer rollout restart ds/ran-node-observer ds/ran-nic-observer ds/ran-pmu-observer`.
+`oc apply -k .` and `oc -n ai-ran-node-observer rollout restart ds/ai-ran-node-observer ds/ran-nic-observer ds/ran-pmu-observer`.
 Check the pod logs (empty when all is well) and `ran_observer_read_errors_total`.
 
 ## Submitting a change

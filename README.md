@@ -1,24 +1,47 @@
 <!-- SPDX-License-Identifier: MIT -->
 
-# ran-node-observer
+# ai-ran-node-observer
 
 A read-only node exporter for what decides whether a DU meets its slot deadline, and that the
 OpenShift platform exporters do not show. It feeds OpenShift's own monitoring: the metrics are
 in **Observe → Metrics** next to the DCGM (GPU), PTP and cAdvisor ones, and the
-dashboards are in **Observe → Dashboards**: **RAN node: threads and settings**, **RAN node: isolated
-cpus**, **RAN node: fronthaul and PTP** and **RAN node: hardware counters and GPU**. No Grafana is needed.
+dashboards are in **Observe → Dashboards**: **RAN node: overview** (start here), **RAN node: threads
+and settings**, **RAN node: isolated cpus**, **RAN node: fronthaul and PTP**, **RAN node: hardware
+counters and GPU** and **RAN node: server (BMC)**. No Grafana is needed.
+
+**RAN node: overview** answers "is the node giving this DU what it needs, and where do I look?" on one
+time axis, for a node and a RAN pod: which sources are collected (an empty panel means missing data, not
+health), the DU outcome (deadline margin, slots over budget, UL packets late/early, lost PRBs, load),
+the timing conditions (real-time threads waiting for a cpu, GPU / MIG slice contention), fronthaul and
+PTP, and hardware (delivered cpu clock, health checks). Each row names the dashboard to drill into. A
+signal that moves with a DU symptom is a lead, not a proof. DU outcome needs the DU's own metrics in
+Prometheus: OAI's endpoint (`--metrics.port`, scraped by a PodMonitor on the DU pod) or Aerial's
+(aerial-oai chart); OCUDU does not export Prometheus metrics yet.
 
 A second DaemonSet, `ran-nic-observer` (same script, `COLLECTORS=nic`), reports the fronthaul
 NICs: packets, bytes and drops of every VF, the physical port counters, and the SFP/QSFP optics.
 A third, `ran-pmu-observer` (`COLLECTORS=pmu`), reads hardware counters: instructions per cycle
 and L1D/L2D/last-level cache misses of each cpu, and on Grace the memory traffic and system-level
 cache of each socket.
-Alerts (`alerts.yaml`) fire on PTP jumps or loss of lock, fronthaul drops, link flaps and
-preempted real-time threads, in **Observe → Alerting**.
+An opt-in fourth, `ran-nvme-observer` (`COLLECTORS=nvme`, privileged), reads the SMART / health log
+of the NVMe drives.
+An opt-in fifth, `ran-redfish-observer` (`COLLECTORS=redfish`, a Deployment with no privileges),
+reads the server's BMC over Redfish with a read-only account: inlet air and component temperatures,
+fans, power supplies, component health, firmware and the event log.
+Alerts (`alerts.yaml`) fire on PTP jumps or loss of lock, fronthaul drops, link flaps,
+preempted real-time threads, and ageing or failing hardware (PCIe links below their maximum or
+reporting errors, NVMe and GPU memory errors, failed fans or power supplies, temperatures near
+their critical threshold, new critical BMC events), in **Observe → Alerting**.
 
 It works for any RAN stack: OAI (`nr-softmodem`), OCUDU (`odu`, `gnb`), Aerial (`cuphycontroller*`).
-Application metrics of the DU (slot deadline margin, L1 timings, fronthaul counters, DPDK
-telemetry) are out of scope here: collect them from the DU side.
+The DU's own metrics (slot timing against its budget, fronthaul packets on time / late) come from
+the DU itself: OAI's Prometheus endpoint (`oai_*`, added for this work, enabled by the DU chart's
+`config.metricsPort` and scraped by its PodMonitor) and Aerial's cuphycontroller metrics. The
+recording rules of `alerts.yaml` put them next to the node's evidence (`ran_du:*`).
+
+A lab overview page (`demo-site/`, an OpenShift Route) shows the radios, the DU server, each DU pod
+with its MIG slice and slot timing, how the data is collected, and every metric family with its
+live series count; see "Lab overview page".
 
 ## What it exports
 
@@ -32,9 +55,11 @@ telemetry) are out of scope here: collect them from the DU side.
 | `ran_cpu_interrupts_total{cpu,source,description}` | Interrupts and IPIs on the RAN and isolated cpus, by source |
 | `ran_cpu_softirqs_total{cpu,source}` | Softirqs on those cpus (TIMER, SCHED, RCU... are kernel noise) |
 | `ran_cpu_info{cpu,isolated,governor,driver,pm_qos_resume_latency_us}` | Cpu settings, e.g. whether the CRI-O power annotations took effect |
-| `ran_cpu_frequency_hertz`, `ran_cpu_idle_state_*` | Frequency, idle state residency and whether states are disabled |
+| `ran_cpu_frequency_hertz{cpu,isolated}`, `ran_cpu_idle_state_*` | Frequency of every non-isolated cpu (isolated ones opt-in), idle state residency and whether states are disabled |
 | `ran_node_info{kernel,cmdline,isolated,nohz_full,thp}`, `ran_node_sysctl{name}` | Kernel, boot command line, isolation, real-time sysctls |
 | `ran_node_hugepages{size,kind}`, `ran_node_pmu_info{pmu}` | Huge pages; PMUs available for memory bandwidth / cache counters |
+| `ran_pcie_link_speed_transfers_per_second{pci_address,class,driver,kind}`, `ran_pcie_link_width_lanes{...,kind}` | PCIe link of each NIC, GPU, accelerator (FEC) and NVMe physical function: `kind="current"` vs `"max"`. A link that trained down (x16 → x8, Gen5 → Gen4) after reseating or with an ageing connector |
+| `ran_pcie_aer_errors_total{...,severity}` | PCIe errors the device reported (AER) since boot: `correctable` (retried, a link going bad), `nonfatal`, `fatal` |
 | `ran_observer_read_errors_total{what}` | Files it could not read (see SELinux below) |
 
 Recording rules (`alerts.yaml`, `ran-runs`) name the RAN pod of each thread: `ran_run_info{pod_uid,ran_pod,ran_namespace}`, `ran_run_container_info{image,container_id}`, `ran_run_start_time_seconds`; see `METRICS.md`.
@@ -68,6 +93,39 @@ would need the host cgroup filesystem mounted into the pod. The system-level cac
 counters belong to the whole socket: there is no per-container split of them on this kernel
 (Arm MPAM, which partitions and monitors the shared cache per workload, is not in RHCOS 5.14).
 
+`ran-nvme-observer` (opt-in, `nvme-observer.yaml`), per NVMe controller, from its SMART / health log:
+
+| Metric | What it shows |
+|---|---|
+| `ran_nvme_info{device,pci_address,model,firmware}` | Drive identification |
+| `ran_nvme_critical_warning` | Bit field, 0 is healthy (spare low, temperature, reliability degraded, read-only, backup failed) |
+| `ran_nvme_percentage_used_ratio` | Share of the rated write endurance used (can exceed 1) |
+| `ran_nvme_available_spare_ratio`, `ran_nvme_available_spare_threshold_ratio` | Spare blocks left, and the level the drive warns at |
+| `ran_nvme_media_errors_total`, `ran_nvme_error_log_entries_total`, `ran_nvme_unsafe_shutdowns_total` | Unrecovered data errors, error log entries, power losses |
+| `ran_nvme_temperature_celsius`, `ran_nvme_data_{read,written}_bytes_total`, `ran_nvme_power_on_seconds_total` | Composite temperature, traffic, age |
+
+`ran-redfish-observer` (opt-in, `redfish-observer.yaml`, deployment in step 5 below), from the
+BMC's Redfish API (DMTF schema; tested on the Supermicro ARS-111GL-NHR GH200 BMC). It sends only
+GETs, at most one walk a minute (cached for the second Prometheus replica). Its log reports the first walk (`up, N series in T s` or `DOWN` with
+the reason), every change between up and down, failed requests and requests slower than 3 s.
+A walk stops after `REDFISH_BUDGET` (40 s) so that a slow BMC does not exceed the scrape timeout;
+`ran_bmc_walk_seconds` shows how long it took.
+
+| Metric | What it shows |
+|---|---|
+| `ran_bmc_up` | 1 if the last Redfish walk succeeded (0: network, account or certificate) |
+| `ran_bmc_temperature_celsius{chassis,sensor,context}`, `ran_bmc_temperature_critical_celsius` | Temperatures (inlet air: sensor `Inlet Temp` on Supermicro, context `Intake` elsewhere) and the vendor's critical threshold |
+| `ran_bmc_temperature_headroom_celsius{chassis,sensor}` | Grace / Hopper: degrees left before thermal throttling (NVIDIA `TempLimit` sensors; below 0 means throttling) |
+| `ran_bmc_fan_speed_rpm{chassis,fan}` (or `_ratio`) | Fan speed |
+| `ran_bmc_power_consumed_watts{chassis,control}`, `ran_bmc_psu_power_watts{chassis,psu,direction}` | Power drawn by the server, per power supply input and output |
+| `ran_bmc_health{kind,name}` | 0 OK, 1 Warning, 2 Critical, per system, chassis, sensor, fan and power supply (absent parts skipped) |
+| `ran_bmc_log_entries{owner,log,level}` | Event log entries by severity, per log: `Log1` (SEL), `CPERLog` (firmware hardware-error records on Grace), `PostCodes` |
+| `ran_bmc_system_info{model,bios,power_state}`, `ran_bmc_manager_info{firmware}` | Server model, BIOS and BMC firmware |
+
+**PCIe on Grace Hopper.** The GPU talks to the CPU over NVLink-C2C; its PCIe function is a x1 stub
+that also lowers its speed when idle, so the `PcieLinkDegraded` alert ignores GPU speed. Integrated
+devices without a link (on-chip GPUs, Wi-Fi) are skipped.
+
 Optics are decoded for SFP/SFP28 (SFF-8472) and QSFP/QSFP28 (SFF-8636/8436) modules. CMIS modules
 (QSFP-DD, QSFP112) are not read through this kernel interface and are skipped.
 
@@ -89,12 +147,16 @@ rate(ran_thread_context_switches_total{kind="involuntary"}[2m])
 
 | File | What it is |
 |---|---|
-| `exporter.py` | The exporter (Python standard library only), node and nic collectors |
-| `observer.yaml` | Namespace `ran-node-observer`, SCC, service account, DaemonSet, Service, ServiceMonitor of the node collector |
+| `exporter.py` | The exporter (Python standard library only): node, nic, pmu, nvme and redfish collectors |
+| `observer.yaml` | Namespace `ai-ran-node-observer`, SCC, service account, DaemonSet, Service, ServiceMonitor of the node collector |
 | `nic-observer.yaml` | Same for the nic collector (`ran-nic-observer`), with its own SCC |
 | `pmu-observer.yaml` | Same for the pmu collector (`ran-pmu-observer`), with its own SCC |
-| `alerts.yaml` | PrometheusRule: PTP, fronthaul drops, link flaps, preempted real-time threads |
-| `dashboard-threads.json`, `dashboard-cpu.json`, `dashboard-fronthaul.json`, `dashboard-hardware.json` | The four console dashboards |
+| `nvme-observer.yaml` | Opt-in: the nvme collector (`ran-nvme-observer`), privileged; `oc apply -f` it separately |
+| `redfish-observer.yaml` | Opt-in: the redfish collector (`ran-redfish-observer`), BMC over Redfish; needs the `ran-redfish` Secret |
+| `demo-site/` | Lab overview page as an OpenShift Route (`oc apply -k demo-site`): `site.py`, `index.html`, `site-config.json` |
+| `dcgm-metrics.yaml` | Opt-in: DCGM exporter metrics list with the GPU health fields, for the GPU operator's ClusterPolicy |
+| `alerts.yaml` | PrometheusRule: PTP, fronthaul drops, link flaps, preempted real-time threads, hardware health |
+| `dashboard-overview.json`, `dashboard-threads.json`, `dashboard-cpu.json`, `dashboard-fronthaul.json`, `dashboard-hardware.json`, `dashboard-server.json` | The console dashboards: the overview, then the five detail pages |
 | `kustomization.yaml` | Puts it all together: `exporter.py` and the dashboards become ConfigMaps |
 | `METRICS.md` | Every metric, and whether OpenShift collects it already |
 | `CONTRIBUTING.md` | How to contribute and test without OpenShift; authors |
@@ -103,17 +165,62 @@ rate(ran_thread_context_switches_total{kind="involuntary"}[2m])
 ## Image
 
 No image has to be built. The DaemonSets run Red Hat's stock `registry.access.redhat.com/ubi9/ubi`
-image, which has `python3`, and mount `exporter.py` from the `ran-node-observer-script` ConfigMap at
-`/opt/ran-node-observer`. Changing the script is `oc apply -k .` and a rollout restart, no rebuild.
+image, which has `python3`, and mount `exporter.py` from the `ai-ran-node-observer-script` ConfigMap at
+`/opt/ai-ran-node-observer`. Changing the script is `oc apply -k .` and a rollout restart, no rebuild.
+
+## Lab overview page
+
+`demo-site/` is a single page for visitors and new users: the three radios on 10 Gb/s fiber to the
+fronthaul switch, 100 Gb/s to the DU server, the DU server with the
+health of the server (inlet air, CPU / GPU temperature and headroom, fans and power supplies, PTP),
+each DU pod with its MIG slice, GPU use, slot timing and container resources (CPU and memory
+against its limits, huge pages, disk, GPU memory), the LLM, and the CU and core server on the
+other cluster (drawn for context, not measured). Below the lab, a diagram of how the data is
+collected (sources, collectors, Prometheus, where it is shown) and a table of every metric family
+this work adds, with what OpenShift gives without it and the number of series collected now. It
+reads the same metrics as the dashboards.
+
+Deploy it with step 6 of "Deploy on OpenShift". The page computes the DU values from the DUs' own metrics (`oai_*`, `aerial_cuphycp_*`), so it
+does not need the recording rules or their namespace exemption. The page's server runs a fixed list of PromQL queries (none come from the browser) with a service
+account bound to `cluster-monitoring-view` (read-only), at most once every 15 seconds. The Route
+is open to anyone who can reach the cluster's router. A DU card shows the pod that publishes that DU's
+own metrics (`oai_du_info`, Aerial's), or else the first running pod in its `namespace` whose name
+matches its `pod` pattern in `demo-site/site-config.json`; a pod goes to one card only. The page's
+"Pods running on this server" section lists what it found. After editing the configuration (names,
+radios, patterns), run
+`oc apply -k demo-site` and `oc -n ai-ran-node-observer rollout restart deploy/ai-ran-lab-site`.
+The PTP state is "Locked" when ptp4l and phc2sys are; other PTP processes (ts2phc) are listed beside it.
+Try it without a cluster: `python3 demo-site/site.py --mock demo-site/mock-status.json`, then open
+http://localhost:8080 (sample values).
 
 ## Deploy on OpenShift
 
-Everything below needs cluster-admin: it creates SCCs, a namespace, and the dashboard ConfigMap in
-`openshift-config-managed`.
+Everything below needs cluster-admin: it creates SCCs, a namespace, cluster roles and the dashboard
+ConfigMaps in `openshift-config-managed`. Steps 1 and 2 are the base; 3 to 6 are independent
+add-ons, deploy the ones you need. Run the commands from this directory.
 
-**1. Enable user workload monitoring** (once per cluster), so that Prometheus scrapes the
-ServiceMonitors and evaluates the PrometheusRule of this namespace. Look at the existing
-configuration first, the key must be added to it, not replace it:
+| Step | What | Gives |
+|---|---|---|
+| 1 | User workload monitoring | Prometheus scrapes this project and evaluates its rules |
+| 2 | `oc apply -k .` | node, nic and pmu collectors, alerts, recording rules, the 6 dashboards |
+| 3 | `dcgm-metrics.yaml` | GPU health fields (XID, ECC, row remapping, throttling) |
+| 4 | `nvme-observer.yaml` | NVMe wear and errors (privileged) |
+| 5 | `redfish-observer.yaml` | Server BMC: temperatures, fans, power supplies, event logs |
+| 6 | DU chart and `demo-site` | The DU's own metrics, and the lab overview page |
+
+**Upgrading from `ran-node-observer`** (the project's old name): remove the old copy first, or both
+scrape the node:
+
+```bash
+oc delete ns ran-node-observer
+oc delete scc ran-node-observer
+oc delete clusterrole ran-node-observer-scc
+oc -n openshift-config-managed delete cm ran-node-observer-overview ran-node-observer-threads \
+  ran-node-observer-cpu ran-node-observer-fronthaul ran-node-observer-hardware --ignore-not-found
+```
+
+**1. User workload monitoring** (once per cluster). Look at the existing configuration first: the
+keys below are added to it, never replace it.
 
 ```bash
 oc -n openshift-monitoring get configmap cluster-monitoring-config -o yaml
@@ -122,36 +229,125 @@ oc -n openshift-monitoring create configmap cluster-monitoring-config \
   --from-literal=config.yaml='enableUserWorkload: true'
 # it exists: add the line "enableUserWorkload: true" under data.config.yaml
 oc -n openshift-monitoring edit configmap cluster-monitoring-config
-oc -n openshift-user-workload-monitoring get pods     # prometheus-user-workload-* Running
+oc -n openshift-user-workload-monitoring get pods     # prometheus-user-workload-* and thanos-ruler-* Running
 ```
 
-**2. Deploy**, from this directory:
+The recording rules (`ran-runs`, `ran-du`) join series of other namespaces: kube-state-metrics and
+the DU pods' own metrics. Rules of a user namespace see only their own namespace unless it is
+exempted, in `user-workload-monitoring-config` (created by step 1; add the key to its
+`config.yaml`):
+
+```bash
+oc -n openshift-user-workload-monitoring edit configmap user-workload-monitoring-config
+#   data:
+#     config.yaml: |
+#       namespacesWithoutLabelEnforcement: [ai-ran-node-observer]
+```
+
+Without it the collectors and most dashboard panels work, but `ran_run_info` and the `ran_du:*`
+series stay empty (the overview's DU outcome row, the run selector of the threads dashboard).
+
+**2. The observer:**
 
 ```bash
 oc apply -k .
 ```
 
-This creates the `ran-node-observer` namespace, the three SCCs, the three DaemonSets, their Services
-and ServiceMonitors, the alerts and the console dashboard. To deploy only part of it, remove
-`nic-observer.yaml` (no NIC/optics metrics, no `NET_ADMIN`), `pmu-observer.yaml` (no hardware
-counters, no `PERFMON`, no `spc_t`) or `alerts.yaml` from `kustomization.yaml`.
+This creates the `ai-ran-node-observer` namespace; the `ai-ran-node-observer` (node),
+`ran-nic-observer` and `ran-pmu-observer` DaemonSets with their SCCs, Services and ServiceMonitors;
+the alerts and recording rules; and the six "RAN node: …" console dashboards. To leave a part out,
+remove it from `kustomization.yaml`: `nic-observer.yaml` (no NIC/optics metrics, no `NET_ADMIN`),
+`pmu-observer.yaml` (no hardware counters, no `PERFMON`, no `spc_t`) or `alerts.yaml`.
 
-**3. Check**:
+**3. GPU health (optional):** change the DCGM exporter's metrics list as described in "GPU health
+(DCGM)" below. The GPU panels work without it; the `GpuMemoryFailing` and `GpuXidError` alerts need it.
+
+**4. NVMe drives (optional, privileged):**
 
 ```bash
-oc -n ran-node-observer get pods -o wide                    # one ran-node-observer, ran-nic-observer and ran-pmu-observer per node
-oc -n ran-node-observer logs ds/ran-node-observer           # empty when all is well
-oc -n ran-node-observer get servicemonitor,prometheusrule
+oc apply -f nvme-observer.yaml
 ```
 
-Then in the console: **Observe → Metrics**, query `ran_node_info`, `ran_nic_port_info` and `ran_pmu_cpu_events_total`;
-**Observe → Targets**, the three `ran-node-observer` targets are Up; **Observe → Dashboards**,
-the four "RAN node: …" dashboards.
+**5. Server BMC over Redfish (optional).** Needs a pod-to-BMC network path and a **read-only** BMC
+account (Supermicro: a user with the "Operator" or "ReadOnly" role, not ADMIN):
 
-Updating the script or dashboard: edit the file, `oc apply -k .`, then
-`oc -n ran-node-observer rollout restart ds/ran-node-observer ds/ran-nic-observer ds/ran-pmu-observer`.
+```bash
+# the BMC's certificate (self-signed on Supermicro); compare its fingerprint with the BMC web page
+openssl s_client -connect <bmc-address>:443 </dev/null 2>/dev/null | openssl x509 > bmc.crt
+openssl x509 -in bmc.crt -noout -fingerprint -sha256
+oc -n ai-ran-node-observer create secret generic ran-redfish \
+  --from-literal=url=https://<bmc-address> --from-literal=username=<read-only user> \
+  --from-literal=password=<password> --from-file=ca.crt=bmc.crt
+# set REDFISH_NODE in redfish-observer.yaml to the node this BMC belongs to, then
+oc apply -f redfish-observer.yaml
+oc -n ai-ran-node-observer logs -f deploy/ran-redfish-observer   # "redfish: up, N series in T s"
+```
 
-Removing it: `oc delete -k .`
+One Deployment per BMC: for a second server, copy the file with another name, Secret and
+`REDFISH_NODE`.
+
+**6. The DU's metrics and the lab page.**
+
+*DU metrics.* OAI exports them with the metrics endpoint patch (`metrics-develop.patch`, in the DU
+image). In the `duranta-oai-du-fhi72` chart, `config.metricsPort: 9090` (default) sets
+`metrics.port`, adds the `metrics` container port and a PodMonitor (`podMonitor.enabled`); set it
+to `0` for an image without the endpoint. Redeploy the DU (`helm upgrade`), then in Observe →
+Targets the `duranta-oai-du-fhi72` target is Up and `oai_du_info` answers in Observe → Metrics.
+Aerial's metrics come from the `aerial-oai` chart's metrics sidecar.
+
+*Lab page.* Edit `demo-site/site-config.json` first: `node` (the DU server), the DUs (`name`,
+`kind` oai / ocudu / aerial, `namespace`, `pod` name pattern, `radio`), the LLM, and the names of
+the switches and the CU site. Then:
+
+```bash
+oc apply -k demo-site
+oc -n ai-ran-node-observer get route ai-ran-lab -o jsonpath='https://{.spec.host}{"\n"}'
+```
+
+It adds a service account bound to `cluster-monitoring-view` (read-only metrics), the page's
+Deployment, a Service and an edge-TLS Route open to anyone who can reach the cluster's router.
+
+**PTP prerequisite** (PTP operator, not this project): `openshift_ptp_clock_state`, used by the
+dashboards, the alerts and the lab page, reports ptp4l as LOCKED only when ptp4l prints a
+`master offset ... s2` line per sync message. In the PtpConfig's `ptp4lConf`, set
+`summary_interval` to the sync interval or lower, e.g. `summary_interval -4` for 16 syncs/s. With
+`summary_interval 0`, ptp4l prints a one-second `rms ... max ...` summary instead, and after a link
+flap or a grandmaster holdover the state stays FREERUN although the clock is in sync. Check with
+`openshift_ptp_clock_state{process="ptp4l"}` in Observe → Metrics (1 = locked).
+
+**7. Check:**
+
+```bash
+oc -n ai-ran-node-observer get pods -o wide        # one node, nic, pmu observer per node; nvme, redfish, lab site if deployed
+oc -n ai-ran-node-observer logs ds/ai-ran-node-observer     # empty when all is well
+oc -n ai-ran-node-observer get servicemonitor,prometheusrule,route
+```
+
+In the console:
+
+- **Observe → Targets**: the `ai-ran-node-observer`, `ran-nic-observer`, `ran-pmu-observer` (and
+  `ran-nvme-observer`, `ran-redfish-observer`, the DU) targets are Up.
+- **Observe → Metrics**: `ran_node_info`, `ran_nic_port_info`, `ran_pmu_cpu_events_total`,
+  `ran_bmc_up`, `oai_du_info`, `ran_run_info`, `ran_du:deadline_margin_ratio` (the last two need
+  the exemption of step 1 and a running DU).
+- **Observe → Dashboards**: the six "RAN node: …" dashboards. On the overview, the "Data coverage"
+  table shows 1 or 0 for every source.
+- **The lab page**: the "Pods running on this server" section at the bottom shows which pod each DU
+  card picked.
+
+**Updating** after a change to the script, a dashboard or the page:
+
+```bash
+oc apply -k .
+oc -n ai-ran-node-observer rollout restart ds/ai-ran-node-observer ds/ran-nic-observer ds/ran-pmu-observer
+oc -n ai-ran-node-observer rollout restart deploy/ran-redfish-observer      # if deployed
+oc apply -k demo-site && oc -n ai-ran-node-observer rollout restart deploy/ai-ran-lab-site
+```
+
+The script and the page ship as ConfigMaps: a running pod keeps the old copy until it restarts.
+
+**Removing it:** `oc delete -k demo-site`, `oc delete -f redfish-observer.yaml`,
+`oc delete -f nvme-observer.yaml` (those deployed), then `oc delete -k .`.
 
 ## Trying it without a DU
 
@@ -162,7 +358,7 @@ thread metrics follow the processes named in `WATCH_PROCESSES`; to see them with
 at any process on the node, for example:
 
 ```bash
-oc -n ran-node-observer set env ds/ran-node-observer WATCH_PROCESSES='crio|ovs-vswitchd'
+oc -n ai-ran-node-observer set env ds/ai-ran-node-observer WATCH_PROCESSES='crio|ovs-vswitchd'
 # and back: WATCH_PROCESSES='nr-softmodem|odu|gnb|cuphycontroller.*'
 ```
 
@@ -177,7 +373,7 @@ script inside (UBI minimal and `python3`). On OpenShift:
 
 ```bash
 oc apply -f build.yaml
-oc -n ran-node-observer start-build ran-node-observer --from-dir=. --follow
+oc -n ai-ran-node-observer start-build ai-ran-node-observer --from-dir=. --follow
 ```
 
 Then point the DaemonSets at it by adding to `kustomization.yaml`:
@@ -185,12 +381,12 @@ Then point the DaemonSets at it by adding to `kustomization.yaml`:
 ```yaml
 images:
   - name: registry.access.redhat.com/ubi9/ubi
-    newName: image-registry.openshift-image-registry.svc:5000/ran-node-observer/ran-node-observer
+    newName: image-registry.openshift-image-registry.svc:5000/ai-ran-node-observer/ai-ran-node-observer
     newTag: latest
 ```
 
-The ConfigMap is still mounted over `/opt/ran-node-observer`, so `oc apply -k .` keeps updating
-the script without a rebuild. With podman elsewhere: `podman build -f Containerfile -t <registry>/ran-node-observer .`
+The ConfigMap is still mounted over `/opt/ai-ran-node-observer`, so `oc apply -k .` keeps updating
+the script without a rebuild. With podman elsewhere: `podman build -f Containerfile -t <registry>/ai-ran-node-observer .`
 
 ## What it is allowed to do
 
@@ -226,14 +422,56 @@ is `Unconfined`: the node's CRI-O default profile returns `EPERM` for `perf_even
 `CAP_PERFMON` (seen on OpenShift 4.22, RHCOS 9.8). Keeping seccomp would need a localhost profile
 that allows it, i.e. a file on the node (MachineConfig) or the Security Profiles Operator. The counters only count (no sampling, no buffers): they are opened once and read on each
 scrape (every 30 s). The kernel reads a cpu's counters on that cpu, i.e. one inter-processor
-interrupt per cpu per scrape. To keep that off the DU's isolated cpus, set
-`PMU_CPUS` to the other cpus (e.g. `0-3`); the per-socket memory and cache counters are read from
-a housekeeping cpu either way. `ran_observer_read_errors_total{what="perf_event_open"}` counts
+interrupt per cpu per scrape. By default the isolated / `nohz_full` cpus (the DU's) are therefore
+not counted, and the three isolated-cpu panels of the hardware dashboard stay empty. To count the
+DU's cores during an investigation, set `PMU_ON_ISOLATED_CPUS=true` in `pmu-observer.yaml` (or list
+the cpus in `PMU_CPUS`, which overrides both); the per-socket memory and cache counters are read
+from a housekeeping cpu either way. `ran_observer_read_errors_total{what="perf_event_open"}` counts
 counters that could not be opened (SELinux, missing capability, or more events than counters).
+
+**ran-nvme-observer** (`nvme-observer.yaml`) is the only privileged part, which is why it is not
+in `kustomization.yaml`. The kernel requires `CAP_SYS_ADMIN` for any NVMe admin command, even a
+read, and the pod must open `/dev/nvme*`, which Kubernetes allows only in privileged containers
+(there is no `--device`). The code sends one Get Log Page (SMART / health, log 02h) per controller
+per scrape, every 5 minutes, and nothing else; `/dev` is mounted read-only. Deploy it with
+`oc apply -f nvme-observer.yaml` after `oc apply -k .`, if the drives' wear matters to you (DU logs,
+images, the LLM's model files).
+
+**ran-redfish-observer** (`redfish-observer.yaml`) needs no privilege at all: a Deployment under
+the default restricted SCC (non-root, no capability, read-only root filesystem), with no access to
+the node. It talks to the BMC over HTTPS with the read-only BMC account of the `ran-redfish` Secret,
+verifies the BMC's certificate against the pinned `ca.crt` (host name not checked, as BMC
+certificates rarely name their address), and sends only GET requests.
+
+**The lab page** (`demo-site/`) reads metrics only: its service account is bound to
+`cluster-monitoring-view`, and its server runs a fixed list of queries (nothing typed in the browser
+reaches Prometheus). The Route is open to anyone who can reach the cluster's router and shows pod
+names, temperatures and DU timing, no credentials. Put it behind the OpenShift login (an OAuth
+proxy) if that is too open for your network.
 
 **Frequency of isolated cpus.** On Grace (CPPC), reading the current frequency of a cpu sends it
 an inter-processor interrupt to read its activity counters. The exporter therefore does not read
 it for isolated / `nohz_full` cpus unless `CPUFREQ_ON_ISOLATED_CPUS=true`.
+
+## GPU health (DCGM)
+
+The GPU operator's DCGM exporter reports a short metrics list by default. `dcgm-metrics.yaml`
+replaces it with one that keeps the metrics the dashboards use and adds the signals of an ageing
+or failing GPU: clock event (throttle) reasons, time limited by power or temperature, XID errors,
+ECC errors and HBM row remapping. The `GpuMemoryFailing` and `GpuXidError` alerts use them.
+A list set in the ClusterPolicy replaces the exporter's own, so check what is there first:
+
+```bash
+oc get clusterpolicy -o jsonpath='{.items[0].spec.dcgmExporter}{"\n"}'   # no "config": the default list
+oc apply -f dcgm-metrics.yaml
+oc patch clusterpolicy gpu-cluster-policy --type merge -p '{"spec":{"dcgmExporter":{
+  "config":{"name":"ran-dcgm-metrics"},
+  "env":[{"name":"DCGM_EXPORTER_COLLECTORS","value":"/etc/dcgm-exporter/dcgm-metrics.csv"}]}}}'
+oc logs -n nvidia-gpu-operator -l app=nvidia-dcgm-exporter --tail=20   # a field DCGM does not know stops it
+```
+
+If the ClusterPolicy already has a `config`, add the lines of `dcgm-metrics.yaml` to that ConfigMap
+instead. With MIG, device fields (clocks, ECC, rows) are per GPU and `DCGM_FI_PROF_*` per instance.
 
 ## Not covered yet
 
