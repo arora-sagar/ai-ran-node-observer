@@ -1,6 +1,6 @@
 {
   "title": "RAN node: isolated cpus",
-  "uid": "ran-node-observer-cpu",
+  "uid": "ai-ran-node-observer-cpu",
   "editable": false,
   "schemaVersion": 14,
   "time": {

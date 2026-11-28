@@ -1,6 +1,6 @@
 {
   "title": "RAN node: fronthaul and PTP",
-  "uid": "ran-node-observer-fronthaul",
+  "uid": "ai-ran-node-observer-fronthaul",
   "editable": false,
   "schemaVersion": 14,
   "time": {

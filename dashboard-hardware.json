@@ -1,6 +1,6 @@
 {
   "title": "RAN node: hardware counters and GPU",
-  "uid": "ran-node-observer-hardware",
+  "uid": "ai-ran-node-observer-hardware",
   "editable": false,
   "schemaVersion": 14,
   "time": {
@@ -53,7 +53,7 @@
         {
           "id": 25,
           "type": "graph",
-          "title": "Isolated cpus: instructions per cycle (hardware counters)",
+          "title": "Isolated cpus: instructions per cycle (hardware counters) - empty unless PMU_ON_ISOLATED_CPUS=true",
           "datasource": "$datasource",
           "targets": [
             {
@@ -78,7 +78,7 @@
         {
           "id": 26,
           "type": "graph",
-          "title": "Isolated cpus: cache misses per 1000 instructions",
+          "title": "Isolated cpus: cache misses per 1000 instructions - empty unless PMU_ON_ISOLATED_CPUS=true",
           "datasource": "$datasource",
           "targets": [
             {
@@ -103,7 +103,7 @@
         {
           "id": 27,
           "type": "graph",
-          "title": "Isolated cpus: last-level cache read miss ratio",
+          "title": "Isolated cpus: last-level cache read miss ratio - empty unless PMU_ON_ISOLATED_CPUS=true",
           "datasource": "$datasource",
           "targets": [
             {
@@ -219,7 +219,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "DCGM_FI_PROF_GR_ENGINE_ACTIVE",
+              "expr": "DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO or DCGM_FI_PROF_GR_ENGINE_ACTIVE",
               "legendFormat": "{{Hostname}} gpu{{gpu}} {{GPU_I_PROFILE}} {{GPU_I_ID}}",
               "refId": "A"
             }
@@ -240,12 +240,12 @@
         {
           "id": 11,
           "type": "graph",
-          "title": "GPU: power (W) and memory used (MiB)",
+          "title": "GPU: board power (W)",
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "DCGM_FI_DEV_POWER_USAGE or DCGM_FI_DEV_FB_USED",
-              "legendFormat": "{{Hostname}} gpu{{gpu}} {{GPU_I_ID}} {{__name__}}",
+              "expr": "DCGM_FI_DEV_BOARD_POWER_WATTS or DCGM_FI_DEV_POWER_USAGE",
+              "legendFormat": "{{Hostname}} gpu{{gpu}}",
               "refId": "A"
             }
           ],

@@ -11,32 +11,44 @@ resources:
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:
-  - name: ran-node-observer-script
-    namespace: ran-node-observer
+  - name: ai-ran-node-observer-script
+    namespace: ai-ran-node-observer
     files: [exporter.py]
   # Observe > Dashboards in the console picks up ConfigMaps with this label in this namespace;
   # one dashboard per ConfigMap, as the console's own
-  - name: ran-node-observer-threads
+  - name: ai-ran-node-observer-overview
     namespace: openshift-config-managed
-    files: [ran-node-observer-threads.json=dashboard-threads.json]
+    files: [ai-ran-node-observer-overview.json=dashboard-overview.json]
     options:
       labels:
         console.openshift.io/dashboard: "true"
-  - name: ran-node-observer-cpu
+  - name: ai-ran-node-observer-threads
     namespace: openshift-config-managed
-    files: [ran-node-observer-cpu.json=dashboard-cpu.json]
+    files: [ai-ran-node-observer-threads.json=dashboard-threads.json]
     options:
       labels:
         console.openshift.io/dashboard: "true"
-  - name: ran-node-observer-fronthaul
+  - name: ai-ran-node-observer-cpu
     namespace: openshift-config-managed
-    files: [ran-node-observer-fronthaul.json=dashboard-fronthaul.json]
+    files: [ai-ran-node-observer-cpu.json=dashboard-cpu.json]
     options:
       labels:
         console.openshift.io/dashboard: "true"
-  - name: ran-node-observer-hardware
+  - name: ai-ran-node-observer-fronthaul
     namespace: openshift-config-managed
-    files: [ran-node-observer-hardware.json=dashboard-hardware.json]
+    files: [ai-ran-node-observer-fronthaul.json=dashboard-fronthaul.json]
+    options:
+      labels:
+        console.openshift.io/dashboard: "true"
+  - name: ai-ran-node-observer-server
+    namespace: openshift-config-managed
+    files: [ai-ran-node-observer-server.json=dashboard-server.json]
+    options:
+      labels:
+        console.openshift.io/dashboard: "true"
+  - name: ai-ran-node-observer-hardware
+    namespace: openshift-config-managed
+    files: [ai-ran-node-observer-hardware.json=dashboard-hardware.json]
     options:
       labels:
         console.openshift.io/dashboard: "true"

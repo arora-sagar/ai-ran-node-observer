@@ -1,0 +1,382 @@
+{
+  "title": "RAN node: overview",
+  "uid": "ai-ran-node-observer-overview",
+  "editable": false,
+  "schemaVersion": 14,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "tags": [
+    "ran"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "label": "Data Source",
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "name": "node",
+        "label": "node",
+        "type": "query",
+        "datasource": "$datasource",
+        "query": "label_values(ran_node_info, node)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      },
+      {
+        "name": "run",
+        "label": "RAN pod (run)",
+        "type": "query",
+        "datasource": "$datasource",
+        "refresh": 2,
+        "query": "label_values(ran_run_info{node=~\"$node\"}, ran_pod)",
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "title": "Data coverage: what is collected for this node and run (1 yes, 0 no: an empty panel below means missing, not healthy)",
+      "collapse": false,
+      "height": "330px",
+      "panels": [
+        {
+          "id": 1,
+          "type": "table",
+          "title": "Sources",
+          "span": 12,
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "label_replace((clamp_max(count(ran_node_info{node=~\"$node\"}), 1) or vector(0)), \"source\", \"1 observer: node collector\", \"\", \"\") or label_replace((clamp_max(count(ran_nic_port_info{node=~\"$node\"}), 1) or vector(0)), \"source\", \"2 observer: nic collector (fronthaul NICs)\", \"\", \"\") or label_replace((clamp_max(count(ran_pmu_cpu_events_total{node=~\"$node\"}), 1) or vector(0)), \"source\", \"3 observer: pmu collector\", \"\", \"\") or label_replace((clamp_max(count(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\"}), 1) or vector(0)), \"source\", \"4 observer: pmu on isolated (DU) cpus, opt-in\", \"\", \"\") or label_replace((clamp_max(count(ran_nvme_info{node=~\"$node\"}), 1) or vector(0)), \"source\", \"5 observer: nvme collector, opt-in\", \"\", \"\") or label_replace((clamp_max(count(oai_du_info{pod=~\"$run\"}), 1) or vector(0)), \"source\", \"6 DU metrics: OAI\", \"\", \"\") or label_replace((clamp_max(count(aerial_cuphycp_slot_processing_duration_us_count{pod=~\"$run\"}), 1) or vector(0)), \"source\", \"7 DU metrics: Aerial\", \"\", \"\") or label_replace(vector(0), \"source\", \"8 DU metrics: OCUDU (not exported to Prometheus yet)\", \"\", \"\") or label_replace((clamp_max(count(openshift_ptp_clock_state{node=~\"$node\"}), 1) or vector(0)), \"source\", \"9 PTP operator\", \"\", \"\") or label_replace((clamp_max(count({__name__=~\"DCGM_FI_DEV_GPU_TEMP.*\"}), 1) or vector(0)), \"source\", \"10 GPU: DCGM exporter\", \"\", \"\") or label_replace((clamp_max(count({__name__=~\"DCGM_FI_DEV_XID_ERRORS.*\"}), 1) or vector(0)), \"source\", \"11 GPU: DCGM health fields (dcgm-metrics.yaml)\", \"\", \"\") or label_replace((max(ran_bmc_up{node=~\"$node\"}) or vector(0)), \"source\", \"12 BMC: Redfish, opt-in (redfish-observer.yaml)\", \"\", \"\")",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ],
+          "styles": [
+            {
+              "pattern": "source",
+              "alias": "Source",
+              "type": "string"
+            },
+            {
+              "pattern": "Value",
+              "alias": "Collected (1 yes, 0 no)",
+              "type": "number",
+              "decimals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "DU outcome: is the DU meeting its slot deadlines? (details: Threads dashboard, DU metrics)",
+      "collapse": false,
+      "height": "250px",
+      "panels": [
+        {
+          "id": 2,
+          "type": "graph",
+          "title": "DU deadline margin (OAI 7.2: 1 - p99 tick-to-done / budget; 1 idle, 0 at the budget, below 0 late)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "ran_du:deadline_margin_ratio{ran_pod=~\"$run\"}",
+              "legendFormat": "{{source}} {{ran_pod}} {{direction}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 4,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 3,
+          "type": "graph",
+          "title": "Deadline misses and fronthaul timing /s: slots over budget, UL packets late/early, lost PRBs (should be 0)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "ran_du:slots_over_budget:rate2m{ran_pod=~\"$run\"}",
+              "legendFormat": "{{source}} {{ran_pod}} {{direction}} slots over budget",
+              "refId": "A"
+            },
+            {
+              "expr": "ran_du:ul_packets_outside_window:rate2m{ran_pod=~\"$run\"}",
+              "legendFormat": "{{source}} {{ran_pod}} UL packets {{timing}}",
+              "refId": "B"
+            },
+            {
+              "expr": "ran_du:lost_prbs:rate2m{ran_pod=~\"$run\"}",
+              "legendFormat": "{{source}} {{ran_pod}} lost PRBs",
+              "refId": "C"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 4,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 4,
+          "type": "graph",
+          "title": "Load: traffic on the RAN pod's kernel interfaces, Mb/s (F1-U / N3; fronthaul runs under DPDK, not counted)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "8e-6 * ran_du:network_bytes:rate2m{ran_pod=~\"$run\"}",
+              "legendFormat": "{{ran_pod}} {{direction}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 4,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Timing conditions: did deadline work wait for a cpu or a GPU? (details: Threads, Isolated cpus, Hardware dashboards)",
+      "collapse": false,
+      "height": "250px",
+      "panels": [
+        {
+          "id": 5,
+          "type": "graph",
+          "title": "Real-time RAN threads: run-queue wait, ms per s (runnable but no cpu; should be 0), top 10",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "(1000 * sum by (ran_pod, process, thread) ((rate(ran_thread_runqueue_wait_seconds_total{node=~\"$node\"}[2m]) and on (node, pid, tid) (ran_thread_rt_priority{node=~\"$node\"} > 0)) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(10, 1000 * sum by (ran_pod, process, thread) ((rate(ran_thread_runqueue_wait_seconds_total{node=~\"$node\"}[30m]) and on (node, pid, tid) (ran_thread_rt_priority{node=~\"$node\"} > 0)) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
+              "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 6,
+          "type": "graph",
+          "title": "GPU: activity of each GPU / MIG slice and the pod using it (another workload on the DU's GPU = contention)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "max by (Hostname, gpu, GPU_I_PROFILE, GPU_I_ID, namespace, pod) ({__name__=~\"DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO|DCGM_FI_PROF_GR_ENGINE_ACTIVE\"})",
+              "legendFormat": "gpu{{gpu}} {{GPU_I_PROFILE}} {{GPU_I_ID}} {{namespace}}/{{pod}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Fronthaul and synchronisation (details: Fronthaul and PTP dashboard)",
+      "collapse": false,
+      "height": "250px",
+      "panels": [
+        {
+          "id": 7,
+          "type": "graph",
+          "title": "PTP: largest offset per interval, ns (|offset| above 100 ns: PtpOffsetJump alert)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "abs(openshift_ptp_max_offset_ns{node=~\"$node\"})",
+              "legendFormat": "{{node}} {{iface}} {{from}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 8,
+          "type": "graph",
+          "title": "Fronthaul NICs /s: VF drops, port discards / CRC / buffer errors, link up-down (should be 0)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, interface, direction) (rate(ran_nic_vf_dropped_total{node=~\"$node\"}[2m])) > 0",
+              "legendFormat": "{{node}} {{interface}} VF drops {{direction}}",
+              "refId": "A"
+            },
+            {
+              "expr": "sum by (node, interface, stat) (rate(ran_nic_port_stat_total{node=~\"$node\",stat=~\".*discard.*|.*out_of_buffer|.*crc.*\"}[2m])) > 0",
+              "legendFormat": "{{node}} {{interface}} {{stat}}",
+              "refId": "B"
+            },
+            {
+              "expr": "rate(ran_nic_carrier_changes_total{node=~\"$node\"}[5m]) > 0",
+              "legendFormat": "{{node}} {{interface}} link changes",
+              "refId": "C"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Hardware (details: Hardware, Server (BMC) dashboards)",
+      "collapse": false,
+      "height": "330px",
+      "panels": [
+        {
+          "id": 9,
+          "type": "graph",
+          "title": "CPU clock delivered, GHz: lowest and average of the observed cpus (a drop at steady load: thermal or power capping)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "min by (node) (ran_cpu_frequency_hertz{node=~\"$node\"}) / 1e9",
+              "legendFormat": "{{node}} lowest",
+              "refId": "A"
+            },
+            {
+              "expr": "avg by (node) (ran_cpu_frequency_hertz{node=~\"$node\"}) / 1e9",
+              "legendFormat": "{{node}} average",
+              "refId": "B"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 10,
+          "type": "table",
+          "title": "Health checks (now)",
+          "span": 6,
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "label_replace(min(openshift_ptp_clock_state{node=~\"$node\"}), \"check\", \"PTP clock state (1 locked, 0 freerun, 2 holdover)\", \"\", \"\") or label_replace(sum(node_edac_correctable_errors_total{instance=~\"$node\"}), \"check\", \"RAM corrected errors since boot (EDAC)\", \"\", \"\") or label_replace(sum(node_edac_uncorrectable_errors_total{instance=~\"$node\"}), \"check\", \"RAM uncorrected errors since boot (EDAC)\", \"\", \"\") or label_replace(max(node_hwmon_temp_celsius{instance=~\"$node\"}), \"check\", \"Highest temperature sensor (C)\", \"\", \"\") or label_replace(sum(ran_pcie_aer_errors_total{node=~\"$node\"}), \"check\", \"PCIe errors since boot (AER, NIC/GPU/FEC/NVMe)\", \"\", \"\") or label_replace(count(ran_pcie_link_width_lanes{node=~\"$node\",kind=\"current\"} < ignoring (kind) ran_pcie_link_width_lanes{node=~\"$node\",kind=\"max\"}) or vector(0), \"check\", \"PCIe links with fewer lanes than supported\", \"\", \"\") or label_replace(max({__name__=~\"DCGM_FI_DEV_XID_ERRORS.*\"}), \"check\", \"GPU: last XID error (0 none)\", \"\", \"\") or label_replace(max({__name__=~\"DCGM_FI_DEV_ROW_REMAP_FAILURE.*\"}), \"check\", \"GPU: memory row remapping failed (1: replace)\", \"\", \"\") or label_replace(max(ran_nvme_critical_warning{node=~\"$node\"}), \"check\", \"NVMe critical warning (0 healthy)\", \"\", \"\") or label_replace(count(ran_bmc_health{node=~\"$node\"} > 0) or (max(ran_bmc_up{node=~\"$node\"}) * 0), \"check\", \"BMC: components not OK (fans, PSUs, sensors)\", \"\", \"\") or label_replace(max(ran_bmc_temperature_celsius{node=~\"$node\",sensor=~\"(?i).*inlet.*\"} or ran_bmc_temperature_celsius{node=~\"$node\",context=\"Intake\"}), \"check\", \"BMC: inlet air temperature (C)\", \"\", \"\")",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ],
+          "styles": [
+            {
+              "pattern": "check",
+              "alias": "Check",
+              "type": "string"
+            },
+            {
+              "pattern": "Value",
+              "alias": "Value",
+              "type": "number",
+              "decimals": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
