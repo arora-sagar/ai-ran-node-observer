@@ -1,32 +1,32 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
-# The lab overview page, as an OpenShift Route. Deploy after the observer: oc apply -k demo-site
+# The unified RAN dashboard, as an OpenShift Route. Deploy after the observer: oc apply -k unified-ran-dashboard
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: ai-ran-lab-site
+  name: unified-ran-dashboard
   namespace: ai-ran-node-observer
 ---
 # read-only access to the cluster's metrics through the Thanos querier, nothing else
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: ai-ran-lab-site-monitoring-view
+  name: unified-ran-dashboard-monitoring-view
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: cluster-monitoring-view
 subjects:
   - kind: ServiceAccount
-    name: ai-ran-lab-site
+    name: unified-ran-dashboard
     namespace: ai-ran-node-observer
 ---
 # the service CA that signs thanos-querier's certificate, filled in by OpenShift
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: ai-ran-lab-site-ca
+  name: unified-ran-dashboard-ca
   namespace: ai-ran-node-observer
   annotations:
     service.beta.openshift.io/inject-cabundle: "true"
@@ -35,20 +35,20 @@ data: {}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ai-ran-lab-site
+  name: unified-ran-dashboard
   namespace: ai-ran-node-observer
-  labels: {app: ai-ran-lab-site}
+  labels: {app: unified-ran-dashboard}
 spec:
   replicas: 1
   selector:
-    matchLabels: {app: ai-ran-lab-site}
+    matchLabels: {app: unified-ran-dashboard}
   template:
     metadata:
-      labels: {app: ai-ran-lab-site}
+      labels: {app: unified-ran-dashboard}
       annotations:
         target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
     spec:
-      serviceAccountName: ai-ran-lab-site
+      serviceAccountName: unified-ran-dashboard
       securityContext:
         runAsNonRoot: true
         seccompProfile: {type: RuntimeDefault}
@@ -74,28 +74,28 @@ spec:
             - {name: ca, mountPath: /etc/site-ca, readOnly: true}
       volumes:
         - name: site
-          configMap: {name: ai-ran-lab-site}
+          configMap: {name: unified-ran-dashboard}
         - name: ca
-          configMap: {name: ai-ran-lab-site-ca}
+          configMap: {name: unified-ran-dashboard-ca}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: ai-ran-lab-site
+  name: unified-ran-dashboard
   namespace: ai-ran-node-observer
-  labels: {app: ai-ran-lab-site}
+  labels: {app: unified-ran-dashboard}
 spec:
-  selector: {app: ai-ran-lab-site}
+  selector: {app: unified-ran-dashboard}
   ports:
     - {name: http, port: 8080, targetPort: http}
 ---
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
-  name: ai-ran-lab
+  name: unified-ran-dashboard
   namespace: ai-ran-node-observer
 spec:
-  to: {kind: Service, name: ai-ran-lab-site}
+  to: {kind: Service, name: unified-ran-dashboard}
   port: {targetPort: http}
   tls:
     termination: edge

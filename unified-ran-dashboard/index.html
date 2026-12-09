@@ -1,0 +1,562 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unified RAN dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Plain white page. Layout: radios | fronthaul | DU server (pods, GPU) | midhaul | switch | CU site.
+   The DU server is the only part with measured values; the rest of the lab is drawn for context. */
+:root {
+  --bg: #ffffff; --text: #1d2228; --text-2: #55606b; --text-3: #7c8792;
+  --line: #d5dbe1; --box: #f7f8fa; --wire: #9aa5b0;
+  --ok: #1a7f37; --check: #9a6700; --bad: #cf222e; --none: #7c8792;
+  --ok-bg: #e9f6ec; --check-bg: #fff4d6; --bad-bg: #fde8e9; --none-bg: #f0f2f4;
+  --font: "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); }
+.page { max-width: 1460px; margin: 0 auto; padding: 20px 16px 32px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0; }
+h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.sub { color: var(--text-2); font-size: 13px; }
+.error { border: 1px solid var(--bad); background: var(--bad-bg); color: var(--bad); border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 14px; }
+
+/* the lab */
+.lab { display: grid; grid-template-columns: 110px 112px 104px 104px minmax(520px, 1fr) 56px 110px 48px 180px; grid-auto-rows: auto; align-items: center; }
+.radio { grid-column: 1; border: 1px solid var(--line); border-radius: 8px; padding: 10px; text-align: center; background: var(--bg); }
+.radio .ico { display: block; margin: 0 auto 4px; }
+.radio b { display: block; font-weight: 600; }
+.wire { position: relative; height: 56px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 12px; color: var(--text-2); }
+.wire::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--wire); }
+.wire span { position: relative; background: var(--bg); padding: 0 4px; line-height: 1.3; white-space: nowrap; }
+.wire .t { transform: translateY(-14px); }
+/* the link figure may take two lines: it hangs below the wire, inside the column */
+.wire .b { position: absolute; top: calc(50% + 6px); left: 0; right: 0; white-space: normal; font-weight: 600; }
+.server { grid-column: 5; grid-row: 1 / span 5; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 2px solid var(--text-2); border-radius: 10px; padding: 0 14px 14px; gap: 10px; align-self: stretch; }
+.server > .head { padding-top: 12px; }
+.static { border: 1px dashed var(--wire); border-radius: 8px; padding: 12px; background: var(--box); text-align: center; }
+.static .note { color: var(--text-3); font-size: 12px; margin-top: 6px; }
+.fhswitch { grid-column: 3; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.fhlink { grid-column: 4; }
+.switch { grid-column: 7; }
+.cu { grid-column: 9; text-align: left; }
+.cu ul { margin: 8px 0 0; padding-left: 18px; }
+.mid { grid-column: 6; }
+.back { grid-column: 8; }
+
+/* server health */
+.health { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin-top: 10px; }
+.stat { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.stat .l { font-size: 12px; color: var(--text-2); }
+.stat .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .h { font-size: 12px; color: var(--text-3); }
+
+/* pods */
+.pod { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+.pod .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pod .name { color: var(--text-3); font-size: 12px; word-break: break-all; }
+.pod .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.chip { font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--text-2); background: var(--box); white-space: nowrap; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; margin-top: 4px; }
+.kv div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #eef1f4; padding: 3px 0; font-size: 14px; }
+.kv .k { color: var(--text-2); }
+.kv .v { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.s-ok { color: var(--ok); background: var(--ok-bg); }
+.s-check { color: var(--check); background: var(--check-bg); }
+.s-bad { color: var(--bad); background: var(--bad-bg); }
+.s-none { color: var(--none); background: var(--none-bg); }
+.v.s-ok, .v.s-check, .v.s-bad, .v.s-none { background: none; }
+/* no OK / check / problem colours on the values: the page shows the numbers only */
+.v.s-ok, .v.s-check, .v.s-bad, .v.s-none { color: var(--text); }
+
+/* GPU slices */
+.gpu .bar { display: flex; gap: 3px; margin-top: 8px; }
+.slice { border-radius: 5px; padding: 6px 8px; min-width: 0; border: 1px solid var(--line); background: var(--box); }
+.slice b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slice span { font-size: 12px; color: var(--text-2); }
+.slice .use { height: 4px; background: #e3e7eb; border-radius: 2px; margin-top: 5px; overflow: hidden; }
+.slice .use i { display: block; height: 100%; background: #4a7fb5; }
+.slice.free { background: var(--bg); border-style: dashed; }
+
+
+.section { margin-top: 34px; }
+.section > h2 { font-size: 18px; margin-bottom: 4px; }
+.section > .sub { margin-bottom: 14px; max-width: 900px; }
+
+/* metrics table */
+.mt-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table.mt { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 900px; }
+.mt th, .mt td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
+.mt th { font-size: 12px; color: var(--text-3); font-weight: 600; background: var(--box); position: sticky; top: 0; }
+.mt td.num, .mt th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mt tr.grp td { background: var(--box); font-weight: 600; color: var(--text); border-top: 1px solid var(--line); }
+.mt code { font-size: 12px; color: var(--text); background: none; overflow-wrap: anywhere; }
+.mt td:first-child { width: 330px; }
+.mt .os { white-space: nowrap; }
+.found { margin-top: 18px; font-size: 13px; color: var(--text-2); }
+.found summary { cursor: pointer; }
+.found pre { background: var(--box); border: 1px solid var(--line); border-radius: 6px; padding: 8px; max-height: 240px; overflow: auto; font-size: 12px; }
+.res-t { font-size: 12px; color: var(--text-3); margin-top: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+.kv.res div { font-size: 13px; }
+.legend { margin-top: 22px; color: var(--text-2); font-size: 13px; display: grid; gap: 4px; max-width: 900px; }
+
+/* narrow screens: one column, radios and wires shown inside each DU card */
+@media (max-width: 1180px) {
+  .lab { display: block; }
+  .server { display: grid; grid-template-rows: none; padding: 0 12px 12px; }
+  .health { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gpu .bar { flex-wrap: wrap; }
+  .gpu .slice { flex: 1 1 40% !important; }
+  .radio, .wire, .mid, .back, .fhswitch, .fhlink { display: none; }
+  .switch, .cu { margin-top: 12px; }
+  .inline-radio { display: block !important; }
+}
+.inline-radio { display: none; font-size: 13px; color: var(--text-2); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1 id="title">Unified RAN dashboard</h1>
+      <div class="sub">Each DU runs as a pod on one server and drives its own radio through the fronthaul switch. Values refresh every 15 seconds.</div>
+    </div>
+  </header>
+  <div class="error" id="error" hidden></div>
+  <div class="lab" id="lab"></div>
+  <div class="section" id="more">
+    <h2>More detail: OpenShift console, Observe → Dashboards</h2>
+    <div class="sub">This page shows a summary. Over time, per thread, per cpu and per sensor, the metrics are in the six "RAN node" console dashboards. Start with the overview: each of its rows names the dashboard to open next.</div>
+    <div class="mt-wrap"><table class="mt"><thead><tr><th>Dashboard</th><th>Look there for</th><th>Metrics</th></tr></thead><tbody>
+      <tr><td><b>RAN node: overview</b></td><td>Which sources are collected; is the DU meeting its slot deadlines; did deadline work wait for a cpu or the GPU; fronthaul and PTP; hardware health (PCIe links, NVMe, GPU memory, temperatures)</td><td><code>ran_du:*</code>, <code>rt_thread_runqueue_wait_seconds_total</code>, <code>DCGM_FI_PROF_GR_ENGINE_*</code>, <code>openshift_ptp_offset_ns</code>, <code>rt_nic_port_stat_total</code>, <code>rt_pcie_*</code>, <code>rt_nvme_critical_warning</code>, <code>rt_bmc_health</code>, <code>node_edac_*</code></td></tr>
+      <tr><td><b>RAN node: threads and settings</b></td><td>The DU runs (pod, image, start); each DU thread: preemptions, cpu time, waiting for a cpu, page faults; pod cpu throttling; Aerial's own outcome; real-time sysctls</td><td><code>ran_run_info</code>, <code>rt_thread_*</code>, <code>container_cpu_cfs_throttled_periods_total</code>, <code>aerial_cuphycp_*</code>, <code>rt_node_sysctl</code></td></tr>
+      <tr><td><b>RAN node: isolated cpus</b></td><td>Noise on the DU's cores: interrupts, softirqs; idle states and clock of each cpu</td><td><code>rt_cpu_interrupts_total</code>, <code>rt_cpu_softirqs_total</code>, <code>rt_cpu_idle_state_seconds_total</code>, <code>rt_cpu_frequency_hertz</code>, <code>rt_cpu_info</code></td></tr>
+      <tr><td><b>RAN node: fronthaul and PTP</b></td><td>Packets and drops per VF and port, link flaps; optical power, laser bias and temperature of each transceiver; PTP lock and offset</td><td><code>rt_nic_vf_*</code>, <code>rt_nic_port_stat_total</code>, <code>rt_nic_carrier_changes_total</code>, <code>rt_nic_optics_*</code>, <code>openshift_ptp_*</code></td></tr>
+      <tr><td><b>RAN node: hardware counters and GPU</b></td><td>Instructions per cycle and cache misses per cpu; memory traffic and system cache of the socket; GPU use and power</td><td><code>rt_pmu_cpu_events_total</code>, <code>rt_pmu_uncore_events_total</code>, <code>DCGM_FI_PROF_GR_ENGINE_*</code>, <code>DCGM_FI_DEV_POWER_USAGE</code></td></tr>
+      <tr><td><b>RAN node: server (BMC)</b></td><td>Health of each part, every temperature with its limit and the headroom before throttling, fans, power supplies, event logs</td><td><code>rt_bmc_*</code></td></tr>
+    </tbody></table></div>
+    <div class="sub" style="margin-top:8px">The DUs' MAC and RLC values (<code>oai_mac_*</code>, <code>oai_rlc_*</code>, OCUDU's <code>ocudu_ue_*</code>, <code>ocudu_cell_*</code>, <code>ocudu_ofh_*</code>) have no console dashboard: query them in Observe → Metrics. NVMe wear and errors raise alerts in Observe → Alerting.</div>
+  </div>
+  <div class="section" id="metrics"></div>
+  <details class="found" id="found"></details>
+  <div class="legend">
+    <div><b>Spare time per slot</b>: share of its time budget the DU did not need to finish a slot (99 of 100 slots). Below 0 means late slots, and the radio sends nothing in them.</div>
+    <div><b>MAC and RLC</b>: the scheduler's view of the connected phones. <b>MCS</b>: modulation and coding rate (higher is faster). <b>CQI</b>: channel quality the phone reports (1 to 15). <b>BLER</b>: blocks that failed on the first try; around 10 % is the usual target, a retry then fixes them. <b>Blocks lost after HARQ</b>: blocks still failed after every retry, which RLC must recover.</div>
+    <div><b>Fronthaul port</b> (on the 100 Gb/s fiber): the DU server's own port and optical module, read from the network card: the light its optical module receives (weakest of the 4 lanes; for these modules about −8 to +3 dBm is normal, the further below the weaker the signal), and the packets the port lost in the last 15 minutes and why: damaged on the fiber, too large for the port (bigger than its MTU, 9000 bytes here), malformed, no room in the card, or not sent. The radios' 10 Gb/s fibers end in the fronthaul switch and the radio, not in this server: their ports are not visible here. <b>On time</b> (under each radio, and in the DU's PHY section): uplink packets from that radio that reached its DU inside the DU's receive window, as the DU counts them; early or late packets arrived, but at the wrong time.</div>
+    <div><b>MIG slice</b>: the part of the GPU a pod has (1g.24gb: 1 of 7 compute slices and 24 GB). <b>GPU busy</b>: share of time a GPU kernel ran on that slice. A DU uses the GPU only for LDPC decoding of uplink data, in microsecond bursts, so a few percent is normal under load and 0 % without traffic.</div>
+    <div><b>Pod network in / out</b>: bytes on the DU pod's own kernel network interfaces, as OpenShift counts them per pod (cAdvisor), over the last two samples (15 to 30 s). Not read from the switch or the link: it is F1 to the CU for a DU, N3 and NG to the core for a full gNB, plus small management traffic (metrics scrapes). It is missing for a pod on the host network, which has no interfaces of its own. The fronthaul to the radio runs outside the kernel (DPDK) and is not counted here. <b>Throughput</b> (MAC) counts what the scheduler sends over the air.</div>
+    <div><b>Container resources</b>: CPU and memory used against the pod's limits, huge pages it reserved, its container files on disk, and the memory used on its GPU slice. A DU polls its fronthaul and real-time cores, so CPU use close to its pinned cores is normal.</div>
+    <div><b>Before throttling</b>: degrees the CPU can still warm up before it slows down to protect itself.</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// first value of a query, optionally the series whose label matches
+function val(d, name, key, test) {
+  const r = (d[name] || []).find(s => !key || test(s.labels[key] || ""));
+  return r ? r.value : null;
+}
+function fmt(v, digits, unit) { return v === null || isNaN(v) ? "–" : `${v.toFixed(digits)}${unit || ""}`; }
+// GPU busy: short LDPC kernels give values well below 1 %; do not round them to 0
+function pct(v) { return v === null || v === undefined ? "–" : v === 0 ? "0 %" : v < 0.01 ? "<1 %" : v < 0.1 ? (v * 100).toFixed(1) + " %" : Math.round(v * 100) + " %"; }
+function level(v, okIf, checkIf) { return v === null ? "none" : okIf(v) ? "ok" : checkIf(v) ? "check" : "bad"; }
+
+const ANTENNA = '<svg class="ico" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 9v16M9 25h10" stroke="#55606b" stroke-width="2" fill="none"/><path d="M8.5 4.5a8 8 0 0 0 0 9M19.5 4.5a8 8 0 0 1 0 9M11 7a4 4 0 0 0 0 4M17 7a4 4 0 0 1 0 4" stroke="#55606b" stroke-width="1.6" fill="none"/><circle cx="14" cy="9" r="1.8" fill="#55606b"/></svg>';
+
+function serverHealth(d) {
+  // inlet limit from the BMC; 45 °C if it reports none
+  const limit = val(d, "inlet_limit_c") ?? 45;
+  const inlet = val(d, "inlet_c"), head = val(d, "headroom_c"), notOk = val(d, "parts_not_ok"), off = val(d, "ptp_offset_ns");
+  // PTP operator: 1 locked, 0 free-run, 2 holdover, per process. The node is in sync when ptp4l (from the
+  // grandmaster) and phc2sys (NIC clock to system clock) are locked; other processes (ts2phc, ...) are listed.
+  const procs = (d.ptp_state || []).map(x => ({ p: x.labels.process || "ptp", v: x.value }));
+  const key = procs.filter(x => x.p === "ptp4l" || x.p === "phc2sys");
+  const ptp = !procs.length ? null : Math.min(...(key.length ? key : procs).map(x => x.v)) === 1 ? 1 : (key.length ? key : procs).some(x => x.v === 2) ? 2 : 0;
+  const PS = { 1: "locked", 0: "free-run", 2: "holdover" };
+  const ptpHint = procs.map(x => `${x.p} ${PS[x.v] || x.v}`).join(", ") + (off === null ? "" : ` · offset ${off.toFixed(0)} ns`);
+  const items = [
+    ["Air coming in", fmt(inlet, 0, " °C"), level(inlet, v => v <= limit - 10, v => v < limit),
+      `Room / rack air; the BMC's limit is ${limit.toFixed(0)} °C`],
+    ["CPU", fmt(val(d, "cpu_c"), 0, " °C"), level(head, v => v >= 15, v => v >= 5), head === null ? "" : `${head.toFixed(0)} °C before throttling`],
+    ["GPU", fmt(val(d, "gpu_c"), 0, " °C"), level(val(d, "gpu_c"), v => v <= 80, v => v <= 87), "Vendor limit 90 °C"],
+    ["Fans and power supplies", notOk === null ? "–" : notOk === 0 ? "All OK" : `${notOk} not OK`, notOk === null ? "none" : notOk === 0 ? "ok" : "bad", "As reported by the server's BMC"],
+    ["Power drawn", fmt(val(d, "power_w"), 0, " W"), val(d, "power_w") === null ? "none" : "ok", "Whole server"],
+    ["Time sync (PTP)", ptp === null ? "–" : ptp === 1 ? "Locked" : ptp === 2 ? "Holdover" : "Not locked",
+      ptp === null ? "none" : ptp !== 1 ? "bad" : off !== null && off > 1000 ? "check" : "ok", ptpHint + " (largest in the last 5 minutes)"],
+    ["CPU clock", fmt(val(d, "cpu_ghz"), 2, " GHz"), val(d, "cpu_ghz") === null ? "none" : "ok", "Average of the housekeeping cores (the DU's isolated cores are not read, so they are not interrupted)"],
+  ];
+  return `<div class="health">${items.map(([l, v, st, h]) =>
+    `<div class="stat"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div><div class="h">${esc(h)}</div></div>`).join("")}</div>`;
+}
+
+const METRIC = { oai: "du_metrics_oai", aerial: "du_metrics_aerial" };
+// Which running pod is each DU / app: first the pods that publish that DU's own metrics, then the name
+// pattern (and namespace, if set) in site-config.json. A pod is given to one card only.
+let ASSIGN = {};
+function assign(d, cfg) {
+  ASSIGN = {};
+  const items = [...cfg.dus, ...(cfg.apps || [])], used = new Set(), pods = d.pods || [];
+  const inNs = (x, s) => !x.namespace || s.labels.namespace === x.namespace;
+  for (const x of items) {
+    const m = (d[METRIC[x.kind]] || []).find(s => !used.has(s.labels.pod) && pods.some(p => p.labels.pod === s.labels.pod && inNs(x, p)));
+    if (m) { ASSIGN[x.name] = m.labels.pod; used.add(m.labels.pod); }
+  }
+  for (const x of items) {
+    if (ASSIGN[x.name]) continue;
+    const re = new RegExp(x.pod), p = pods.find(s => !used.has(s.labels.pod) && inNs(x, s) && re.test(s.labels.pod || ""));
+    if (p) { ASSIGN[x.name] = p.labels.pod; used.add(p.labels.pod); }
+  }
+}
+function podOf(d, re, kind, name) { return ASSIGN[name] || null; }
+function migOf(d, pod) {
+  const r = (d.gpu_request || []).find(s => s.labels.pod === pod);
+  if (!r) return null;
+  const m = /^nvidia_com_mig_(\d+g)_(\d+gb)$/.exec(r.labels.resource);
+  return m ? `${m[1]}.${m[2]}` : "whole GPU";
+}
+function busyOf(d, pod) {
+  const r = (d.gpu_busy || []).find(s => (s.labels.exported_pod || s.labels.pod) === pod);
+  return r ? r.value : null;
+}
+
+// resources of a pod: CPU and memory against its limits, huge pages, disk, GPU memory of its slice
+const byPod = (d, name, pod) => { const x = (d[name] || []).find(s => (s.labels.exported_pod || s.labels.pod) === pod); return x ? x.value : null; };
+const GiB = 1024 ** 3;
+function gib(v) { return v === null ? "–" : v >= 10 * GiB ? (v / GiB).toFixed(0) : (v / GiB).toFixed(1); }
+function resources(d, pod) {
+  const cpu = byPod(d, "pod_cpu_cores", pod), cpuL = byPod(d, "pod_cpu_limit", pod);
+  const mem = byPod(d, "pod_mem_bytes", pod), memL = byPod(d, "pod_mem_limit", pod);
+  const hp = byPod(d, "pod_hugepages", pod), disk = byPod(d, "pod_disk_bytes", pod);
+  const gU = byPod(d, "gpu_mem_used_mib", pod), gF = byPod(d, "gpu_mem_free_mib", pod);
+  const of = (a, b, unit) => a === null ? "–" : b ? `${a} of ${b} ${unit}` : `${a} ${unit}`;
+  return [
+    ["CPU used", of(cpu === null ? null : cpu.toFixed(1), cpuL ? cpuL.toFixed(0) : null, "cores")],
+    ["Memory (RAM)", of(mem === null ? null : gib(mem), memL ? gib(memL) : null, "GiB")],
+    ["Huge pages (reserved)", hp === null ? "–" : `${gib(hp)} GiB`],
+    ["Disk (container files)", disk === null ? "–" : `${gib(disk)} GiB`],
+    ["GPU memory", gU === null ? "–" : of((gU / 1024).toFixed(1), gF === null ? null : ((gU + gF) / 1024).toFixed(0), "GiB")],
+  ];
+}
+
+// per direction ("dl"/"ul", or "rx"/"tx") of a query, for one pod (or namespace)
+function dirs(d, name, key, id) {
+  const r = {};
+  (d[name] || []).filter(s => s.labels[key] === id).forEach(s => { r[s.labels.direction] = s.value; });
+  return r;
+}
+// Mb/s: 2 decimals below 1, 1 below 10 (so 5 kb/s is not shown as 0)
+const mbps = v => v.toFixed(v < 1 ? 2 : v < 10 ? 1 : 0);
+const pair = (a, b, f) => a === undefined && b === undefined ? "–" : `${a === undefined ? "–" : f(a)} / ${b === undefined ? "–" : f(b)}`;
+const pc = v => v === null || v === undefined ? "–" : v === 0 ? "0 %" : v < 0.001 ? "<0.1 %" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)} %`;
+const rate = v => v === null ? "–" : v === 0 ? "0 /s" : v < 10 ? `${v.toFixed(1)} /s` : `${v.toFixed(0)} /s`;
+const kvRows = rows => `<div class="kv">${rows.map(([k, v, s]) => `<div><span class="k">${esc(k)}</span><span class="v s-${s || "none"}">${esc(v)}</span></div>`).join("")}</div>`;
+
+// PHY (L1): each stack's own metrics. Aerial: cuPHY below FAPI; OAI and OCUDU: their own L1.
+function phy(d, du, pod) {
+  const rows = [], states = [], is = s => s === pod;
+  let fronthaul = { text: "", st: "none" };
+  if (du.kind === "oai" && val(d, "du_metrics_oai", "pod", is) !== null) {
+    const m = val(d, "du_margin", "pod", is), late = val(d, "du_late_slots", "pod", is), on = val(d, "du_on_time", "pod", is);
+    const sm = level(m, v => v >= 0.2, v => v >= 0), sl = level(late, v => v === 0, v => v < 1), so = level(on, v => v >= 0.9999, v => v >= 0.99);
+    // the late-slot counter is in newer DU images only (oai_l1_slots_over_budget_total)
+    rows.push(["Spare time per slot", m === null ? "–" : `${Math.round(m * 100)} %`, sm],
+      ["Late slots", late === null ? "not in this DU build" : fmt(late, late > 0 && late < 10 ? 1 : 0, " /s"), sl],
+      ["UL packets on time", on === null ? "–" : `${(on * 100).toFixed(on >= 0.99995 ? 0 : 2)} %`, so]);
+    states.push(sm, so); if (late !== null) states.push(sl);
+    fronthaul = { text: on === null ? "" : `on time ${on >= 0.99995 ? "100" : (on * 100).toFixed(2)} %`, st: so };
+  } else if (du.kind === "aerial" && val(d, "du_metrics_aerial", "pod", is) !== null) {
+    const p = val(d, "du_slot_p99_s", "pod", is), on = val(d, "du_on_time", "pod", is), crc = val(d, "aer_crc", "pod", is);
+    const mb = dirs(d, "aer_mbps", "pod", pod);
+    // tick to slot map release: waits for Aerial's transmit window, ~1.9 ms whatever the load; not
+    // comparable with OAI's or OCUDU's slot time, it rises only with a stall
+    const sp = level(p, v => v <= 0.001, v => v <= 0.0012), so = level(on, v => v >= 0.9999, v => v >= 0.99), sc = level(crc, v => v <= 0.1, v => v <= 0.3);
+    rows.push(["DL slot, tick to release (p99)", p === null ? "not in this cuBB build" : `${(p * 1000).toFixed(2)} ms`, p === null ? "none" : sp],
+      ["PUSCH CRC errors", pc(crc), crc === null ? "none" : sc],
+      ["PHY throughput DL / UL", pair(mb.dl, mb.ul, mbps) + " Mb/s", "ok"],
+      ["Uplink PRBs lost", rate(val(d, "aer_lost_prb", "pod", is)), level(val(d, "aer_lost_prb", "pod", is), v => v === 0, v => v < 100)],
+      ["Random access (PRACH)", rate(val(d, "aer_prach", "pod", is)), "ok"],
+      ["UL packets on time", on === null ? "–" : `${(on * 100).toFixed(on >= 0.99995 ? 0 : 2)} %`, so]);
+    states.push(so); if (p !== null) states.push(sp); if (crc !== null) states.push(sc);
+    fronthaul = { text: on === null ? "" : `on time ${on >= 0.99995 ? "100" : (on * 100).toFixed(2)} %`, st: so };
+  } else if (du.kind === "ocudu" && val(d, "ocu_on_time", "namespace", ns => !du.namespace || ns === du.namespace) !== null) {
+    const nsOk = ns => !du.namespace || ns === du.namespace;
+    const on = val(d, "ocu_on_time", "namespace", nsOk), lateDl = val(d, "ocu_late_dl", "namespace", nsOk), pusch = val(d, "ocu_pusch_ms", "namespace", nsOk), dlSlot = val(d, "ocu_dl_slot_ms", "namespace", nsOk);
+    const so = level(on, v => v >= 0.9999, v => v >= 0.99), sl = level(lateDl, v => v === 0, v => v < 1);
+    rows.push(["Downlink slot time (max)", dlSlot === null ? "not in this DU build" : `${dlSlot.toFixed(2)} ms`, dlSlot === null ? "none" : "ok"],
+      ["Uplink PHY processing (max)", pusch === null ? "–" : `${pusch.toFixed(2)} ms`, pusch === null ? "none" : "ok"],
+      ["Late downlink slots", rate(lateDl), sl],
+      ["UL packets on time", on === null ? "–" : `${(on * 100).toFixed(on >= 0.99995 ? 0 : 2)} %`, so]);
+    states.push(so, sl);
+    fronthaul = { text: on === null ? "" : `on time ${on >= 0.99995 ? "100" : (on * 100).toFixed(2)} %`, st: so };
+  } else {
+    rows.push(["PHY metrics", du.kind === "ocudu" ? "ocudu-metrics.yaml not deployed" : "not scraped", "none"]);
+  }
+  return { rows, states, fronthaul };
+}
+
+// MAC and RLC: OAI's endpoint (OAI DU, and OAI L2 above Aerial's FAPI) per pod, or OCUDU's per namespace
+function mac(d, du, pod) {
+  const ocu = du.kind === "ocudu", key = ocu ? "namespace" : "pod", id = ocu ? du.namespace : pod, q = n => (ocu ? "ocu_" : "mac_") + n;
+  const one = n => val(d, q(n), key, s => !id || s === id);
+  const ues = one("ues");
+  if (ues === null) return { rows: [["MAC and RLC", ocu ? "ocudu-metrics.yaml not deployed" : du.kind === "aerial" ? "OAI L2 metrics off (oaiMetrics.port)" : "not in this DU build", "none"]], states: [] };
+  const mb = dirs(d, q("mbps"), key, id), mcs = dirs(d, q("mcs"), key, id), bler = dirs(d, q("bler"), key, id);
+  const cqi = one("cqi"), rank = one("rank"), snr = one("snr_db");
+  const worstBler = Math.max(bler.dl ?? 0, bler.ul ?? 0), sb = ues ? level(worstBler, v => v <= 0.15, v => v <= 0.3) : "none";
+  const rows = [
+    ["Users connected", `${ues}`, "ok"],
+    ["Throughput DL / UL", pair(mb.dl, mb.ul, mbps) + " Mb/s", "ok"],
+    ["MCS DL / UL", ues ? pair(mcs.dl, mcs.ul, v => v.toFixed(0)) : "–", "ok"],
+    ["CQI · DL layers", ues && cqi !== null ? `${cqi.toFixed(0)} · ${rank === null ? "–" : rank.toFixed(0)}` : "–", "ok"],
+    ["Uplink SNR", ues && snr !== null ? `${snr.toFixed(1)} dB` : "–", "ok"],
+    ["BLER DL / UL (first try)", ues ? pair(bler.dl, bler.ul, pc) : "–", sb],
+  ];
+  const states = ues ? [sb] : [];
+  if (!ocu) {
+    const lost = dirs(d, "mac_lost", "pod", pod), lostT = (lost.dl || 0) + (lost.ul || 0);
+    const sl = level(lostT, v => v === 0, v => v < 1);
+    rows.push(["Blocks lost after HARQ", rate(lostT), sl],
+      ["RLC retransmissions", rate(val(d, "rlc_retx", "pod", s => s === pod)), "ok"],
+      ["RLC drops", rate(val(d, "rlc_dropped", "pod", s => s === pod)), level(val(d, "rlc_dropped", "pod", s => s === pod), v => v === 0, v => v < 10)]);
+    if (ues) states.push(sl);
+  }
+  return { rows, states };
+}
+
+// the server's fronthaul port, from the network card: light received (weakest lane), drops in 15 min,
+// in words: the counter names (rx_oversize_pkts_phy, ...) mean little to a visitor
+const DROP_WHY = [[/crc/, "damaged on the fiber (CRC)"], [/symbol|err_lane/, "damaged on the fiber (line errors)"],
+  [/oversize/, "too large for the port (MTU)"], [/undersize|fragments|jabbers/, "malformed"],
+  [/out_of_buffer|buf_discard|cong_discard|rx_discards|rx_prio\d_discards/, "no room in the card"], [/^tx_/, "not sent"]];
+function fhPort(d) {
+  const dbm = (d.fh_rx_dbm || []).map(s => s.value), flaps = (d.fh_link_flaps || []).reduce((a, s) => a + s.value, 0);
+  if (!dbm.length && !(d.fh_port_drops || []).length) return "";
+  const why = {};
+  (d.fh_port_drops || []).filter(s => s.value >= 0.5).forEach(s => {
+    const w = (DROP_WHY.find(([re]) => re.test(s.labels.stat)) || [0, "other"])[1];
+    why[w] = (why[w] || 0) + Math.round(s.value);
+  });
+  const lines = [];
+  if (dbm.length) lines.push(`Light received ${Math.min(...dbm).toFixed(1)} dBm`);
+  if (d.fh_port_drops) {
+    const n = Object.values(why).reduce((a, v) => a + v, 0);
+    lines.push(n ? `${n} packets lost in 15 min: ${Object.entries(why).map(([w, v]) => Object.keys(why).length > 1 ? `${v} ${w}` : w).join(", ")}` : "No packets lost in 15 min");
+  }
+  if (flaps >= 0.5) lines.push(`Link went down ${Math.round(flaps)}×`);
+  return lines.join(" · ");
+}
+
+function duCard(d, du) {
+  const pod = podOf(d, du.pod, du.kind, du.name);
+  if (!pod) {
+    return { html: `<div class="pod"><div class="top"><h2>${esc(du.name)}</h2></div></div>`, fronthaul: { text: "", st: "none" } };
+  }
+  const mig = migOf(d, pod), busy = busyOf(d, pod);
+  const aer = du.kind === "aerial", P = phy(d, du, pod), M = mac(d, du, pod);
+  const rx = dirs(d, "du_mbps", "pod", pod);
+  if (rx.rx !== undefined || rx.tx !== undefined) M.rows.push(["Pod network in / out", pair(rx.rx, rx.tx, mbps) + " Mb/s", "ok"]);
+  const phyName = { oai: "PHY (OAI L1)", aerial: "PHY (NVIDIA Aerial cuPHY, below FAPI)", ocudu: "PHY (OCUDU)" }[du.kind] || "PHY";
+  const macName = aer ? "MAC and RLC (OAI L2 above Aerial)" : "MAC and RLC";
+  const html = `<div class="pod"><div class="top"><h2>${esc(du.name)}</h2></div>
+    <div class="name">${esc(pod)}</div>
+    <div class="meta"><span class="chip">MIG slice ${esc(mig || "none")}</span>${busy === null ? "" : `<span class="chip">GPU busy ${pct(busy)}</span>`}</div>
+    ${P.rows.length ? `<div class="res-t">${esc(phyName)}</div>${kvRows(P.rows)}` : ""}
+    ${M.rows.length ? `<div class="res-t">${esc(macName)}</div>${kvRows(M.rows)}` : ""}
+    <div class="res-t">Container resources</div>
+    <div class="kv res">${resources(d, pod).map(([k, v]) => `<div><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join("")}</div>
+    <div class="inline-radio">Drives ${esc(du.radio)} through the fronthaul switch${P.fronthaul.text ? ` · UL packets ${esc(P.fronthaul.text)}` : ""}</div></div>`;
+  return { html, fronthaul: P.fronthaul };
+}
+
+function gpuPanel(d, cfg) {
+  // slices from DCGM (every MIG instance, used or not); owner from exported_pod only: "pod" is the
+  // exporter's own pod, on free slices too. DCGM 4 names the profile "MIG 2g.24gb"
+  // without DCGM: the slices the pods hold, from their requests
+  const dcgm = (d.gpu_busy || []).length > 0;
+  const slices = dcgm
+    ? d.gpu_busy.map(s => ({ id: +s.labels.GPU_I_ID, prof: (s.labels.GPU_I_PROFILE || "GPU").replace(/^MIG /, ""), pod: s.labels.exported_pod || "", busy: s.labels.exported_pod ? s.value : null }))
+      .sort((a, b) => a.id - b.id)
+    : (d.gpu_request || []).map((s, i) => ({ id: i, prof: migOf(d, s.labels.pod) || "GPU", pod: s.labels.pod, busy: null }));
+  const owner = {};
+  [...cfg.dus, ...(cfg.apps || [])].forEach(x => { const p = podOf(d, x.pod, x.kind, x.name); if (p) owner[p] = x.name; });
+  const who = pod => owner[pod] || pod || "";
+  const g = p => +((/^(\d+)g/.exec(p) || [0, 7])[1]);
+  const bar = slices.length ? slices.map(s => `<div class="slice ${s.pod ? "" : "free"}" style="flex:${g(s.prof)}">
+      <b>${esc(who(s.pod) || "Free")}</b><span>${esc(s.prof)}${s.busy === null ? "" : ` · ${pct(s.busy)} busy`}</span>
+      <div class="use"><i style="width:${Math.min(100, Math.round((s.busy || 0) * 100))}%"></i></div></div>`).join("")
+    : `<div class="slice free" style="flex:1"><b>No GPU in use</b><span>no pod holds a GPU or MIG slice</span></div>`;
+  const note = dcgm ? "" : `<div class="name">GPU use not collected: the DCGM exporter is not scraped</div>`;
+  const llm = (cfg.apps || []).map(a => {
+    const pod = podOf(d, a.pod, a.kind, a.name), req = pod ? val(d, "llm_requests", "pod", s => s === pod) : null;
+    const res = pod ? resources(d, pod).filter(([, v]) => v !== "–").map(([k, v]) => `<span class="chip">${esc(k)} ${esc(v)}</span>`).join(" ") : "";
+    return `<span class="chip"><b>${esc(a.name)}</b>${req !== null ? `: ${req.toFixed(0)} requests in progress` : ""}</span> ${res}`;
+  }).join(" ");
+  return `<div class="pod gpu"><div class="top"><h2>GPU</h2><span class="sub">${esc(cfg.gpu || "")}</span></div>
+    <div class="bar">${bar}</div>${note}<div class="meta" style="margin-top:8px">${llm}</div></div>`;
+}
+
+
+// ---- what ai-ran-node-observer collects ----
+// collector: node | nic | pmu | nvme | redfish | du (DU's own endpoint) | rules (recording rules)
+// os: what OpenShift gives without this project
+const FAMILIES = [
+  ["Threads of the DU processes", "node", [
+    [["rt_thread_info", "rt_thread_rt_priority", "rt_thread_last_cpu"], "Every DU thread: scheduling policy, real-time priority, cpus it may use, cpu it ran on", "A slot thread on the wrong cpu or priority misses its deadline", "No"],
+    [["rt_thread_runqueue_wait_seconds_total"], "Time a thread was ready to run but had no cpu", "The most direct cause of a late slot", "Per cpu only"],
+    [["rt_thread_context_switches_total"], "Voluntary and forced (preempted) context switches per thread", "Preempted real-time threads", "Node total only"],
+    [["rt_thread_cpu_seconds_total", "rt_thread_page_faults_total"], "CPU time and page faults per thread", "Busy threads, and stalls on memory", "Per container only"],
+  ]],
+  ["CPUs and node settings", "node", [
+    [["rt_cpu_info", "rt_cpu_frequency_hertz"], "Isolation, governor and delivered clock of each cpu", "A clock drop (heat, power cap) slows every slot", "Off by default"],
+    [["rt_cpu_idle_state_seconds_total", "rt_cpu_idle_state_disabled"], "Time in each idle (C) state, and which are disabled", "Deep idle states add wake-up delay on DU cores", "No"],
+    [["rt_cpu_interrupts_total", "rt_cpu_softirqs_total"], "Interrupts, IPIs and softirqs per cpu, by source", "Noise that steals time from isolated cores", "Not in OpenShift 4.22 (5.0: can be turned on)"],
+    [["rt_node_info", "rt_node_sysctl", "rt_node_hugepages", "rt_node_pmu_info"], "Kernel, boot parameters, isolated cpus, real-time sysctls, huge pages", "A changed setting explains a changed behaviour", "Partly"],
+  ]],
+  ["Hardware seen from the node", "node", [
+    [["rt_pcie_link_speed_transfers_per_second", "rt_pcie_link_width_lanes", "rt_pcie_aer_errors_total"], "PCIe speed and width (now vs maximum) and errors of NICs, GPU, accelerators, NVMe", "A link that trained down or keeps retrying is ageing hardware", "No"],
+  ]],
+  ["Fronthaul NICs", "nic", [
+    [["rt_nic_vf_packets_total", "rt_nic_vf_bytes_total", "rt_nic_vf_dropped_total", "rt_nic_vf_info"], "Traffic and drops of each VF, as the NIC counts them", "Fronthaul packets lost before the DU sees them", "Off by default"],
+    [["rt_nic_port_stat_total", "rt_nic_port_info", "rt_nic_carrier_changes_total"], "Port discards, CRC and buffer errors, pause frames, link up/down", "Physical link problems on the fronthaul", "Partly"],
+    [["rt_nic_optics_*"], "Optical modules: temperature, voltage, laser bias, TX and RX power", "A dirty or failing fiber or transceiver", "No"],
+  ]],
+  ["CPU and memory hardware counters", "pmu", [
+    [["rt_pmu_cpu_events_total"], "Cycles, instructions and cache misses per cpu", "Cache contention from workloads sharing the server (LLM)", "No"],
+    [["rt_pmu_uncore_events_total"], "Grace memory traffic, system cache, GPU access to CPU memory over NVLink-C2C", "Memory bandwidth shared between the DUs and AI", "No"],
+  ]],
+  ["Drives", "nvme", [
+    [["rt_nvme_*"], "NVMe SMART log: wear, spare blocks, media errors, temperature", "A failing drive, before it fails", "No"],
+  ]],
+  ["Server, from its BMC (Redfish)", "redfish", [
+    [["rt_bmc_temperature_celsius", "rt_bmc_temperature_critical_celsius", "rt_bmc_temperature_headroom_celsius"], "Inlet air, board, CPU, GPU, NIC, SSD temperatures, their limits, margin before throttling", "Heat makes the CPU and GPU throttle", "Partly"],
+    [["rt_bmc_fan_speed_rpm", "rt_bmc_psu_power_watts", "rt_bmc_power_consumed_watts"], "Fans, power supplies, power drawn by the server", "A failed fan or supply leads to throttling", "No"],
+    [["rt_bmc_health", "rt_bmc_log_entries", "rt_bmc_system_info", "rt_bmc_manager_info", "rt_bmc_up"], "Health of each component, BMC event logs, BIOS and BMC firmware", "Hardware faults the operating system never logs", "No"],
+  ]],
+  ["DU, OAI: PHY, MAC and RLC", "du", [
+    [["oai_l1_slot_tick_to_done_seconds", "oai_l1_slot_processing_seconds", "oai_du_slot_budget_seconds", "oai_l1_slots_over_budget_total"], "PHY: time to process each slot, by stage and direction, against the slot budget", "Whether the DU meets its deadlines", "No"],
+    [["oai_fh_rx_packets_total", "oai_fh_packets_total", "oai_fh_rx_errors_total", "oai_fh_window_seconds"], "Fronthaul packets on time, early or late; errors; timing windows", "Radio timing as the DU sees it", "No"],
+    [["oai_mac_cell_ues", "oai_mac_ue_*"], "MAC, per user: CQI, rank, MCS, BLER, HARQ rounds and lost blocks, throughput, PUSCH and PUCCH SNR, RSRP, power headroom, buffers", "Radio link quality and what the scheduler makes of it", "No"],
+    [["oai_rlc_*"], "RLC, per bearer: PDUs, SDUs, retransmissions, drops, buffer, waiting time", "Losses and queueing between the MAC and the CU", "No"],
+    [["oai_mac_metrics_age_seconds", "oai_mac_metrics_copy_seconds"], "Age of the MAC and RLC values, and the time their copy adds under the scheduler lock", "Shows that measuring does not slow the scheduler", "No"],
+    [["oai_du_info", "oai_du_slot_duration_seconds", "oai_du_slots_ahead", "oai_build_info"], "DU configuration (bandwidth, antennas, split, LDPC) and build", "Which DU and settings a result belongs to", "No"],
+  ]],
+  ["DU, NVIDIA Aerial: PHY (cuPHY)", "aerial", [
+    [["aerial_cuphycp_slot_processing_duration_us", "aerial_cuphycp_slots_total"], "Time the GPU takes to process each slot, per channel", "Whether the PHY meets its deadlines", "No"],
+    [["aerial_cuphycp_pusch_rx_tb_total", "aerial_cuphycp_pusch_rx_tb_crc_error_total", "aerial_cuphycp_pusch_rx_tb_bytes_total", "aerial_cuphy_pdsch_tx_tb_total", "aerial_cuphy_pdsch_tx_tb_bytes_total"], "Transport blocks and bytes sent and received, uplink CRC errors", "PHY throughput and uplink decoding failures", "No"],
+    [["aerial_cuphycp_on_time_uplane_rx_packets_total", "aerial_cuphycp_early_uplane_rx_packets_total", "aerial_cuphycp_late_uplane_rx_packets_total", "aerial_cuphycp_uplane_lost_prb_total"], "Fronthaul U-plane packets early, on time or late; PRBs that never arrived", "Radio timing as the PHY sees it", "No"],
+    [["aerial_cuphy_prach_rx_preambles_total"], "Random access preambles received", "Phones trying to attach", "No"],
+  ]],
+  ["DU, OCUDU: PHY, MAC and RLC", "ocudu", [
+    [["ocudu_du_low_*"], "PHY per stage (LDPC, demodulation, channel estimation...): latency, throughput, cpu use; PUSCH BLER, SINR, EVM", "PHY load and uplink decoding quality", "No"],
+    [["ocudu_ue_*", "ocudu_cell_*"], "MAC scheduler per user and per cell: CQI, rank, MCS, bit rates, HARQ ok / failed, SNR, PRBs, PDCCH failures", "Radio link quality and what the scheduler makes of it", "No"],
+    [["ocudu_du_du_high_*"], "MAC slot latency; RLC per bearer: SDUs, bytes, drops, retransmissions", "Losses and queueing between the MAC and the CU", "No"],
+    [["ocudu_ofh_*", "ocudu_timing_stats_*"], "Fronthaul packets on time, early or late; missed symbols; late DL slots", "Radio timing as the DU sees it", "No"],
+  ]],
+  ["Joins and summaries (recording rules)", "rules", [
+    [["ran_run_info", "ran_run_container_info", "ran_run_start_time_seconds"], "Which DU pod and run each thread belongs to", "Ties node evidence to one DU run", "No"],
+    [["ran_du:*"], "One name per signal for OAI and Aerial: deadline margin, late slots, late packets, lost PRBs, load", "Compare DUs side by side", "No"],
+  ]],
+];
+const COLLECTOR = {
+  node: ["node collector", "DaemonSet, no privileges"],
+  nic: ["nic collector", "DaemonSet, host network, NET_ADMIN for optics"],
+  pmu: ["pmu collector", "DaemonSet, PERFMON"],
+  nvme: ["nvme collector", "DaemonSet, opt-in, privileged"],
+  redfish: ["redfish collector", "Deployment, opt-in, read-only BMC account"],
+  du: ["OAI metrics endpoint", "inside OAI (the DU, or the L2 above Aerial), scraped by the DU chart"],
+  aerial: ["Aerial metrics", "cuphycontroller's own, forwarded by the aerial-oai chart's sidecar"],
+  ocudu: ["OCUDU Telegraf", "ocudu-metrics.yaml: reads the DU's metrics websocket"],
+  rules: ["Thanos Ruler", "recording rules of alerts.yaml"],
+};
+function seriesOf(byName, names) {
+  let n = 0, found = false;
+  for (const want of names) {
+    const pre = want.endsWith("*") ? want.slice(0, -1) : null;
+    // a histogram is stored as <name>_bucket, _sum and _count
+    for (const [k, v] of byName) if (pre ? k.startsWith(pre) : k === want || k.replace(/_(bucket|sum|count)$/, "") === want) { n += v; found = true; }
+  }
+  return found ? n : null;
+}
+function renderMetrics(d) {
+  const byName = new Map((d.series_by_name || []).map(s => [s.labels.__name__, s.value]));
+  let rows = "";
+  for (const [grp, c, list] of FAMILIES) {
+    rows += `<tr class="grp"><td colspan="5">${esc(grp)} <span class="sub" style="font-weight:400">· ${esc(COLLECTOR[c][0])}</span></td></tr>`;
+    for (const [nm, what, why, os] of list) {
+      const n = seriesOf(byName, nm);
+      rows += `<tr><td>${nm.map(x => `<code>${esc(x)}</code>`).join("<br>")}</td><td>${esc(what)}</td><td>${esc(why)}</td><td class="os">${esc(os)}</td><td class="num">${n === null ? "–" : n.toLocaleString("en-US")}</td></tr>`;
+    }
+  }
+  $("metrics").innerHTML = `<h2>What the observer measures</h2>
+    <div class="sub">Every metric family this work collects, from the server up to the DU's PHY, MAC and RLC, why it matters for a DU, and what OpenShift provides without it. "Series now" is counted live; "–" means that collector is not deployed or that DU is not running.</div>
+    <div class="mt-wrap"><table class="mt"><thead><tr><th>Metrics</th><th>What it shows</th><th>Why it matters for the DU</th><th>OpenShift alone</th><th class="num">Series now</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function render(s) {
+  const cfg = s.config, d = s.data || {};
+  document.title = cfg.title || "Unified RAN dashboard";
+  $("title").textContent = cfg.title || "Unified RAN dashboard";
+
+  const err = $("error");
+  err.hidden = !(s.errors && s.errors.length);
+  err.textContent = err.hidden ? "" : `Some values could not be read from Prometheus (${s.errors.length}): ${s.errors[0]}`;
+
+  assign(d, cfg);
+  const cards = cfg.dus.map(du => duCard(d, du));
+  let h = `<div class="server" style="grid-row:1 / span ${cfg.dus.length + 2}">
+    <div class="head"><div class="top" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>${esc(cfg.server)}</h2><span class="sub">${esc(cfg.server_detail || "")}</span></div>
+    ${serverHealth(d)}</div>
+    ${cards.map(c => c.html).join("")}
+    ${gpuPanel(d, cfg)}</div>`;
+  cfg.dus.forEach((du, i) => {
+    const row = i + 2, f = cards[i].fronthaul;
+    h += `<div class="radio" style="grid-row:${row}">${ANTENNA}<b>${esc(du.radio)}</b><span class="sub">${esc(du.name)}</span></div>
+      <div class="wire" style="grid-column:2;grid-row:${row}"><span class="t">10 Gb/s fiber</span><span class="b" style="color:var(--text-3)">${esc(f.text || " ")}</span></div>`;
+  });
+  const fspan = `grid-row:2 / span ${cfg.dus.length}`;
+  h += `<div class="static fhswitch" style="${fspan}"><b>${esc(cfg.fronthaul_switch || "Fronthaul switch")}</b><div class="note">O-RAN 7.2 and PTP; not monitored here</div></div>
+    <div class="wire fhlink" style="${fspan}"><span class="t">100 Gb/s fiber</span><span class="b">${esc(fhPort(d))}</span></div>`;
+  const span = `grid-row:2 / span ${cfg.dus.length}`;
+  h += `<div class="wire mid" style="${span}"><span class="t">F1</span></div>
+    <div class="static switch" style="${span}"><b>${esc(cfg.switch)}</b><div class="note">not monitored here</div></div>
+    <div class="wire back" style="${span}"><span class="t">F1</span></div>
+    <div class="static cu" style="${span}"><b>${esc(cfg.cu_site.name)}</b><div class="sub">${esc(cfg.cu_site.detail)}</div>
+      <ul>${cfg.cu_site.parts.map(p => `<li>${esc(p)}</li>`).join("")}</ul><div class="note">not monitored here</div></div>`;
+  $("lab").innerHTML = h;
+  renderMetrics(d);
+  const pods = (d.pods || []).map(s => `${s.labels.namespace}/${s.labels.pod}`).sort();
+  $("found").innerHTML = `<summary>Pods running on this server (${pods.length}): how the page finds each DU</summary>
+    <p>A DU card shows the pod that publishes that DU's own metrics, or else the first running pod in its namespace whose name matches its pattern in site-config.json.</p>
+    <ul>${cfg.dus.concat(cfg.apps || []).map(x => `<li>${esc(x.name)}: ${x.namespace ? `namespace <code>${esc(x.namespace)}</code>, ` : ""}pattern <code>${esc(x.pod)}</code> → ${esc(podOf(d, x.pod, x.kind, x.name) || "no match")}</li>`).join("")}</ul>
+    <pre>${esc(pods.join("\n") || "none: kube-state-metrics not readable?")}</pre>`;
+}
+
+async function load() {
+  try {
+    const r = await fetch("api/status", { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    render(await r.json());
+  } catch (e) {
+    const err = $("error");
+    err.hidden = false;
+    err.textContent = `The page could not reach its server (${e.message}). It retries every 15 seconds.`;
+  }
+}
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

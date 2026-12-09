@@ -1,5 +1,5 @@
 {
-  "title": "AI-RAN lab",
+  "title": "Unified RAN dashboard",
   "node": "gracehopper6-oai.snoai.cs.eurecom.fr",
   "server": "DU server",
   "server_detail": "Supermicro ARS-111GL-NHR, NVIDIA GH200, single-node OpenShift",
@@ -13,9 +13,9 @@
       "namespace": "aerial"
     },
     {
-      "name": "OCUDU DU",
+      "name": "OCUDU",
       "kind": "ocudu",
-      "pod": "^.*ocudu.*du.*",
+      "pod": "^.*ocudu-(du|gnb)-.*",
       "radio": "Radio 2",
       "namespace": "aerial"
     },
