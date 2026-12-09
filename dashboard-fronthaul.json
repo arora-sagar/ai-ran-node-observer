@@ -1,6 +1,6 @@
 {
   "title": "RAN node: fronthaul and PTP",
-  "uid": "ran-node-observer-fronthaul",
+  "uid": "ai-ran-node-observer-fronthaul",
   "editable": false,
   "schemaVersion": 14,
   "time": {
@@ -32,7 +32,7 @@
         "label": "node",
         "type": "query",
         "datasource": "$datasource",
-        "query": "label_values(ran_node_info, node)",
+        "query": "label_values(rt_node_info, node)",
         "refresh": 2,
         "includeAll": true,
         "allValue": ".*",
@@ -57,7 +57,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, pci_address, direction) (rate(ran_nic_vf_packets_total{node=~\"$node\"}[2m]))",
+              "expr": "sum by (node, pci_address, direction) (rate(rt_nic_vf_packets_total{node=~\"$node\"}[2m]))",
               "legendFormat": "{{node}} {{pci_address}} {{direction}}",
               "refId": "A"
             }
@@ -82,7 +82,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, pci_address, direction) (rate(ran_nic_vf_dropped_total{node=~\"$node\"}[2m]))",
+              "expr": "sum by (node, pci_address, direction) (rate(rt_nic_vf_dropped_total{node=~\"$node\"}[2m]))",
               "legendFormat": "{{node}} {{pci_address}} {{direction}}",
               "refId": "A"
             }
@@ -107,7 +107,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, interface, stat) (rate(ran_nic_port_stat_total{node=~\"$node\", stat=~\".*discard.*|.*out_of_buffer|.*crc.*|.*err.*\"}[2m])) > 0",
+              "expr": "sum by (node, interface, stat) (rate(rt_nic_port_stat_total{node=~\"$node\", stat=~\".*discard.*|.*out_of_buffer|.*crc.*|.*err.*\"}[2m])) > 0",
               "legendFormat": "{{node}} {{interface}} {{stat}}",
               "refId": "A"
             }
@@ -132,7 +132,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, interface) (rate(ran_nic_port_stat_total{node=~\"$node\", stat=\"rx_packets_phy\"}[2m]))",
+              "expr": "sum by (node, interface) (rate(rt_nic_port_stat_total{node=~\"$node\", stat=\"rx_packets_phy\"}[2m]))",
               "legendFormat": "{{node}} {{interface}}",
               "refId": "A"
             }
@@ -157,7 +157,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "increase(ran_nic_carrier_changes_total{node=~\"$node\"}[5m])",
+              "expr": "increase(rt_nic_carrier_changes_total{node=~\"$node\"}[5m])",
               "legendFormat": "{{node}} {{interface}}",
               "refId": "A"
             }
@@ -189,7 +189,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "10 * log10(1000 * (ran_nic_optics_rx_power_watts{node=~\"$node\"} > 0)) or label_replace(10 * log10(1000 * (ran_nic_optics_tx_power_watts{node=~\"$node\"} > 0)), \"dir\", \"tx\", \"\", \"\")",
+              "expr": "10 * log10(1000 * (rt_nic_optics_rx_power_watts{node=~\"$node\"} > 0)) or label_replace(10 * log10(1000 * (rt_nic_optics_tx_power_watts{node=~\"$node\"} > 0)), \"dir\", \"tx\", \"\", \"\")",
               "legendFormat": "{{node}} {{interface}} lane{{lane}} {{dir}}",
               "refId": "A"
             }
@@ -210,11 +210,11 @@
         {
           "id": 20,
           "type": "graph",
-          "title": "Optics: module temperature (\u00b0C) and laser bias (mA)",
+          "title": "Optics: module temperature (°C) and laser bias (mA)",
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_nic_optics_temperature_celsius{node=~\"$node\"} or 1000 * ran_nic_optics_tx_bias_amperes{node=~\"$node\"}",
+              "expr": "rt_nic_optics_temperature_celsius{node=~\"$node\"} or 1000 * rt_nic_optics_tx_bias_amperes{node=~\"$node\"}",
               "legendFormat": "{{node}} {{interface}} {{__name__}} {{lane}}",
               "refId": "A"
             }
@@ -235,11 +235,11 @@
         {
           "id": 21,
           "type": "graph",
-          "title": "PTP: largest offset per interval (ns) \u2014 jumps",
+          "title": "PTP: largest |offset| per minute (ns) — jumps",
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "openshift_ptp_max_offset_ns",
+              "expr": "max_over_time(abs(openshift_ptp_offset_ns)[1m:15s])",
               "legendFormat": "{{node}} {{iface}} {{from}} {{process}}",
               "refId": "A"
             }

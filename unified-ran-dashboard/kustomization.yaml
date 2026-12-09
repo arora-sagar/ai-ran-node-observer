@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# oc apply -k unified-ran-dashboard   (after oc apply -k . for the namespace and the metrics)
+# Edit site-config.json for the pods, radios and names shown, then apply again and restart:
+#   oc -n ai-ran-node-observer rollout restart deploy/unified-ran-dashboard
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - site.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: unified-ran-dashboard
+    namespace: ai-ran-node-observer
+    files: [site.py, index.html, site-config.json]

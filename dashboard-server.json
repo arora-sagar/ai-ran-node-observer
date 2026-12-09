@@ -1,0 +1,360 @@
+{
+  "title": "RAN node: server (BMC)",
+  "uid": "ai-ran-node-observer-server",
+  "editable": false,
+  "schemaVersion": 14,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "tags": [
+    "ran"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "label": "Data Source",
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      },
+      {
+        "name": "node",
+        "label": "node",
+        "type": "query",
+        "datasource": "$datasource",
+        "query": "label_values(rt_bmc_up, node)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "title": "Is the server healthy? What its BMC reports over Redfish (empty: redfish-observer.yaml not deployed)",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 1,
+          "type": "table",
+          "title": "Components not OK, per kind (0: all OK)",
+          "span": 3,
+          "datasource": "$datasource",
+          "styles": [
+            {
+              "pattern": "kind",
+              "alias": "Component",
+              "type": "string"
+            },
+            {
+              "pattern": "Value",
+              "alias": "Not OK",
+              "type": "number",
+              "decimals": 0
+            }
+          ],
+          "targets": [
+            {
+              "expr": "sum by (kind) (rt_bmc_health{node=~\"$node\"} > bool 0)",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "table",
+          "title": "Components not OK now (1 Warning, 2 Critical; empty when all are OK)",
+          "span": 5,
+          "datasource": "$datasource",
+          "styles": [
+            {
+              "pattern": "kind",
+              "alias": "Component",
+              "type": "string"
+            },
+            {
+              "pattern": "name",
+              "alias": "Name",
+              "type": "string"
+            },
+            {
+              "pattern": "Value",
+              "alias": "Health",
+              "type": "number",
+              "decimals": 0
+            }
+          ],
+          "targets": [
+            {
+              "expr": "rt_bmc_health{node=~\"$node\"} > 0",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "table",
+          "title": "Server, BIOS and BMC firmware",
+          "span": 4,
+          "datasource": "$datasource",
+          "styles": [
+            {
+              "pattern": "model",
+              "alias": "Model",
+              "type": "string"
+            },
+            {
+              "pattern": "bios",
+              "alias": "BIOS",
+              "type": "string"
+            },
+            {
+              "pattern": "firmware",
+              "alias": "BMC firmware",
+              "type": "string"
+            },
+            {
+              "pattern": "power_state",
+              "alias": "Power",
+              "type": "string"
+            }
+          ],
+          "targets": [
+            {
+              "expr": "rt_bmc_system_info{node=~\"$node\"} or rt_bmc_manager_info{node=~\"$node\"}",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Temperatures, C (hot air in or a sensor near its limit means throttling: slower slots)",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 4,
+          "type": "graph",
+          "title": "Inlet air (the air the server takes in from the room or rack)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "rt_bmc_temperature_celsius{node=~\"$node\",sensor=~\"(?i).*inlet.*\"} or rt_bmc_temperature_celsius{node=~\"$node\",context=\"Intake\"}",
+              "legendFormat": "{{sensor}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 4,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 5,
+          "type": "graph",
+          "title": "Hottest 10 sensors",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "rt_bmc_temperature_celsius{node=~\"$node\"} and on (node, chassis, sensor) topk(10, avg_over_time(rt_bmc_temperature_celsius{node=~\"$node\"}[30m]))",
+              "legendFormat": "{{sensor}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 4,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 6,
+          "type": "graph",
+          "title": "Margin left, C: to each sensor's critical threshold (10 closest) and before the CPU / GPU throttles",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "(rt_bmc_temperature_critical_celsius{node=~\"$node\"} - rt_bmc_temperature_celsius{node=~\"$node\"}) and on (node, chassis, sensor) bottomk(10, avg_over_time(rt_bmc_temperature_critical_celsius{node=~\"$node\"}[30m]) - avg_over_time(rt_bmc_temperature_celsius{node=~\"$node\"}[30m]))",
+              "legendFormat": "{{sensor}}",
+              "refId": "A"
+            },
+            {
+              "expr": "rt_bmc_temperature_headroom_celsius{node=~\"$node\"}",
+              "legendFormat": "{{sensor}} before throttling",
+              "refId": "B"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 4,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Power and cooling",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 7,
+          "type": "graph",
+          "title": "Power drawn, W: whole server and each power supply's input",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node) (rt_bmc_power_consumed_watts{node=~\"$node\"})",
+              "legendFormat": "server",
+              "refId": "A"
+            },
+            {
+              "expr": "rt_bmc_psu_power_watts{node=~\"$node\",direction=\"input\"}",
+              "legendFormat": "{{psu}} input",
+              "refId": "B"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 8,
+          "type": "graph",
+          "title": "Fans, RPM (one at 0 or far below the others is failing)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "rt_bmc_fan_speed_rpm{node=~\"$node\"}",
+              "legendFormat": "{{fan}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Events and collection",
+      "showTitle": true,
+      "collapse": false,
+      "panels": [
+        {
+          "id": 9,
+          "type": "graph",
+          "title": "BMC event log entries, by severity (a step up in Critical: a new hardware event)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (level) (rt_bmc_log_entries{node=~\"$node\"})",
+              "legendFormat": "{{level}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 10,
+          "type": "graph",
+          "title": "Time to read the BMC, s (stops at 40 s; no line while the BMC does not answer)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "rt_bmc_walk_seconds{node=~\"$node\"} and rt_bmc_up{node=~\"$node\"} == 1",
+              "legendFormat": "{{node}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        }
+      ]
+    }
+  ]
+}

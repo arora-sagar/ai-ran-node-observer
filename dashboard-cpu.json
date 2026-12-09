@@ -1,6 +1,6 @@
 {
   "title": "RAN node: isolated cpus",
-  "uid": "ran-node-observer-cpu",
+  "uid": "ai-ran-node-observer-cpu",
   "editable": false,
   "schemaVersion": 14,
   "time": {
@@ -32,7 +32,7 @@
         "label": "node",
         "type": "query",
         "datasource": "$datasource",
-        "query": "label_values(ran_node_info, node)",
+        "query": "label_values(rt_node_info, node)",
         "refresh": 2,
         "includeAll": true,
         "allValue": ".*",
@@ -57,7 +57,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "topk(15, sum by (node, source, description) (rate(ran_cpu_interrupts_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0)))",
+              "expr": "topk(15, sum by (node, source, description) (rate(rt_cpu_interrupts_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (rt_cpu_info{isolated=\"true\"} > 0)))",
               "legendFormat": "{{node}} {{source}} {{description}}",
               "refId": "A"
             }
@@ -82,7 +82,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, cpu) (rate(ran_cpu_interrupts_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0))",
+              "expr": "sum by (node, cpu) (rate(rt_cpu_interrupts_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (rt_cpu_info{isolated=\"true\"} > 0))",
               "legendFormat": "{{node}} cpu{{cpu}}",
               "refId": "A"
             }
@@ -107,7 +107,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, source) (rate(ran_cpu_softirqs_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0)) > 0",
+              "expr": "sum by (node, source) (rate(rt_cpu_softirqs_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (rt_cpu_info{isolated=\"true\"} > 0)) > 0",
               "legendFormat": "{{node}} {{source}}",
               "refId": "A"
             }
@@ -132,7 +132,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, cpu, state) (rate(ran_cpu_idle_state_seconds_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (ran_cpu_info{isolated=\"true\"} > 0))",
+              "expr": "sum by (node, cpu, state) (rate(rt_cpu_idle_state_seconds_total{node=~\"$node\"}[2m]) * on(node, cpu) group_left() (rt_cpu_info{isolated=\"true\"} > 0))",
               "legendFormat": "{{node}} cpu{{cpu}} {{state}}",
               "refId": "A"
             }
@@ -157,7 +157,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_cpu_frequency_hertz{node=~\"$node\"} / 1e6",
+              "expr": "rt_cpu_frequency_hertz{node=~\"$node\"} / 1e6",
               "legendFormat": "{{node}} cpu{{cpu}}",
               "refId": "A"
             }

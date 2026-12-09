@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ocudu-metrics: puts the OCUDU DU's own metrics (scheduler per cell and per UE = MAC, RLC, PHY/du_low,
+# Open Fronthaul, app resource usage, and RRC/NGAP when the pod is a full gNB) into Prometheus.
+# OCUDU has no Prometheus endpoint: it streams JSON over its remote_control websocket, which its own
+# Telegraf reads for InfluxDB. This runs the same Telegraf image and adapter, with Telegraf's
+# prometheus_client output instead of InfluxDB. Opt-in, one per OCUDU DU. Both can run at once.
+#
+# The DU must stream JSON (du-config.yml, then set metricsService.enabled=true in the ocudu-du chart):
+#   remote_control: {enabled: true, bind_addr: 0.0.0.0, port: 8001}
+#   metrics:
+#     enable_json: true
+#     layers: {enable_sched: true, enable_sched_ue: true, enable_mac: true, enable_rlc: true,
+#              enable_du_low: false, enable_ru: true, enable_app_usage: true}
+#     periodicity: {du_report_period: 1000}
+#   enable_du_low (PHY per stage) adds a system call around each PHY block in the slot path: turn it on
+#   only for an investigation, then back off (METRICS.md section 4).
+#
+#   oc apply -f ocudu-metrics.yaml     # set WS_URL below to the DU's metrics Service first
+#
+# Runs in the DU's namespace with label app=telegraf, the source the ocudu-du chart's NetworkPolicy allows.
+# Series are named ocudu_<section>_<field>, e.g. ocudu_ue_dl_brate{pci,rnti}, ocudu_cell_avg_prach_delay.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ocudu-metrics
+  namespace: aerial
+data:
+  # The inputs are OCUDU's docker/telegraf/telegraf.conf; only the output differs.
+  telegraf.conf: |
+    [global_tags]
+      gnb_id = "${GNB_ID}"
+
+    [agent]
+      interval       = "1s"
+      flush_interval = "1s"
+      omit_hostname  = true
+      quiet          = true
+
+    [[inputs.execd]]
+      command                     = ["/usr/local/bin/ws_adapter.py"]
+      data_format                 = "xpath_json"
+      buffer_size                 = "1MiB"
+      xpath_native_types          = true
+      xpath_allow_empty_selection = true
+      name_prefix                 = "ocudu_"
+
+      # Scheduler per UE (MAC): cqi, mcs, bit rates, HARQ ok/nok, SNR, BSR, TA, delays
+      [[inputs.execd.xpath]]
+        metric_name      = "'ue'"
+        metric_selection = "/cells/*/ue_list/*"
+        field_selection  = "child::*[not(name()='pci') and not(name()='rnti')]"
+        [inputs.execd.xpath.tags]
+          pci  = "number(pci)"
+          rnti = "number(rnti)"
+
+      # Scheduler per cell
+      [[inputs.execd.xpath]]
+        metric_name      = "'cell'"
+        metric_selection = "/cells/*/cell_metrics"
+        field_selection  = "descendant::*[not(*)]"
+
+      # Open Fronthaul per cell and timing
+      [[inputs.execd.xpath]]
+        metric_name          = "'ofh'"
+        metric_selection     = "/ru/ofh/cells/*"
+        field_selection      = "descendant::*[not(*) and not(name()='pci')]"
+        field_name_expansion = true
+        [inputs.execd.xpath.tags]
+          pci = "number(pci)"
+
+      [[inputs.execd.xpath]]
+        metric_name          = "'timing_stats'"
+        metric_selection     = "/ru/ofh/timing_stats"
+        field_selection      = "descendant::*[not(*)]"
+        field_name_expansion = true
+
+      # CU-CP, NGAP and RRC: only present when the pod is a full gNB (a split DU has no RRC)
+      [[inputs.execd.xpath]]
+        metric_name      = "'cu_cp'"
+        metric_selection = "/cu-cp"
+        field_selection  = "descendant::*[not(*) and not(name()='ngaps') and not(name()='rrcs')]"
+
+      [[inputs.execd.xpath]]
+        metric_name          = "'ngaps'"
+        metric_selection     = "/cu-cp/ngaps/*/*"
+        field_selection      = "descendant::*[not(*) and not(name()='amf_name') and not(name()='pdu_session_management_s-nssai')]"
+        field_name_expansion = true
+        [inputs.execd.xpath.tags]
+          amf_name = "amf_name"
+          snssai   = "pdu_session_management/s-nssai"
+
+      [[inputs.execd.xpath]]
+        metric_name          = "'rrcs'"
+        metric_selection     = "/cu-cp/rrcs/*/*"
+        field_selection      = "descendant::*[not(*) and not(name()='gnb_du_id')]"
+        field_name_expansion = true
+        [inputs.execd.xpath.tags]
+          gnb_du_id = "number(gnb_du_id)"
+
+      # Everything else: du_high mac and rlc, du_low (PHY), app resource usage, executors
+      [[inputs.execd.xpath]]
+        metric_name          = "name(.)"
+        metric_selection     = "/*[not(name()='timestamp') and not(name()='cells') and not(name()='ru') and not(name()='cu-cp') and not(name()='ngaps') and not(name()='rrcs') and not(name()='internal_')]"
+        field_selection      = "descendant::*[not(*)]"
+        field_name_expansion = true
+
+    [[outputs.prometheus_client]]
+      listen         = ":9273"
+      metric_version = 2
+      # only the DU series, not Telegraf's own go_* and process_*
+      collectors_exclude = ["gocollector", "process"]
+      # a UE that left disappears after this long, instead of staying at its last value
+      expiration_interval = "30s"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ocudu-metrics
+  namespace: aerial
+  labels: {app: telegraf, app.kubernetes.io/name: ocudu-metrics}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: ocudu-metrics}
+  template:
+    metadata:
+      labels: {app: telegraf, app.kubernetes.io/name: ocudu-metrics}
+      annotations:
+        target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: telegraf
+          # OCUDU's Telegraf image: stock Telegraf plus python3-websocket and ws_adapter.py
+          image: registry.gitlab.com/ocudu/ocudu/telegraf:2026.09.20
+          command: [telegraf, --config, /etc/ocudu-metrics/telegraf.conf]
+          env:
+            # host:port of the DU's remote_control websocket (<release>-<chart>-metrics Service: release ocudu of ocudu-gnb)
+            - {name: WS_URL, value: "ocudu-ocudu-gnb-metrics.aerial.svc:8001"}
+            # added to every series as gnb_id, to tell several DUs apart
+            - {name: GNB_ID, value: "ocudu-gnb"}
+          ports:
+            - {name: metrics, containerPort: 9273}
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/ocudu-metrics, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: ocudu-metrics}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ocudu-metrics
+  namespace: aerial
+  labels: {app.kubernetes.io/name: ocudu-metrics}
+spec:
+  selector: {app.kubernetes.io/name: ocudu-metrics}
+  ports:
+    - {name: metrics, port: 9273, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ocudu-metrics
+  namespace: aerial
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: ocudu-metrics}
+  endpoints:
+    - port: metrics
+      interval: 15s
