@@ -32,7 +32,7 @@
         "label": "node",
         "type": "query",
         "datasource": "$datasource",
-        "query": "label_values(ran_node_info, node)",
+        "query": "label_values(rt_node_info, node)",
         "refresh": 2,
         "includeAll": true,
         "allValue": ".*",
@@ -210,7 +210,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "(sum by (ran_pod, process, thread) (rate(ran_thread_context_switches_total{kind=\"involuntary\", node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, sum by (ran_pod, process, thread) (rate(ran_thread_context_switches_total{kind=\"involuntary\", node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
+              "expr": "(sum by (ran_pod, process, thread) (rate(rt_thread_context_switches_total{kind=\"involuntary\", node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, sum by (ran_pod, process, thread) (rate(rt_thread_context_switches_total{kind=\"involuntary\", node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
               "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
               "refId": "A"
             }
@@ -235,7 +235,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "(1000 * sum by (ran_pod, process, thread) (rate(ran_thread_runqueue_wait_seconds_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, 1000 * sum by (ran_pod, process, thread) (rate(ran_thread_runqueue_wait_seconds_total{node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
+              "expr": "(1000 * sum by (ran_pod, process, thread) (rate(rt_thread_runqueue_wait_seconds_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, 1000 * sum by (ran_pod, process, thread) (rate(rt_thread_runqueue_wait_seconds_total{node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
               "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
               "refId": "A"
             }
@@ -260,7 +260,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "(sum by (ran_pod, process, thread) (rate(ran_thread_cpu_seconds_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, sum by (ran_pod, process, thread) (rate(ran_thread_cpu_seconds_total{node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"})))",
+              "expr": "(sum by (ran_pod, process, thread) (rate(rt_thread_cpu_seconds_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, sum by (ran_pod, process, thread) (rate(rt_thread_cpu_seconds_total{node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"})))",
               "legendFormat": "{{ran_pod}} {{process}}/{{thread}}",
               "refId": "A"
             }
@@ -285,7 +285,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "(sum by (ran_pod, process, thread, kind) (rate(ran_thread_page_faults_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, sum by (ran_pod, process, thread, kind) (rate(ran_thread_page_faults_total{node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
+              "expr": "(sum by (ran_pod, process, thread, kind) (rate(rt_thread_page_faults_total{node=~\"$node\"}[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}) and topk(15, sum by (ran_pod, process, thread, kind) (rate(rt_thread_page_faults_total{node=~\"$node\"}[30m]) * on (pod_uid) group_left (ran_pod) ran_run_info{ran_pod=~\"$run\"}))) > 0",
               "legendFormat": "{{ran_pod}} {{process}}/{{thread}} {{kind}}",
               "refId": "A"
             }
@@ -349,7 +349,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_node_sysctl{node=~\"$node\"}",
+              "expr": "rt_node_sysctl{node=~\"$node\"}",
               "format": "table",
               "instant": true,
               "refId": "A"

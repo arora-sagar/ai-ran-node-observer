@@ -1,6 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
-# ran-nvme-observer: the same exporter with COLLECTORS=nvme, for the SMART / health log of each NVMe
+# nvme-observer: the same exporter with COLLECTORS=nvme, for the SMART / health log of each NVMe
 # drive (wear, spare blocks, media errors, temperature). Opt-in: it is the only privileged part of
 # the observer. Deploy it with `oc apply -f nvme-observer.yaml` after `oc apply -k .`.
 ---
@@ -12,7 +12,7 @@
 apiVersion: security.openshift.io/v1
 kind: SecurityContextConstraints
 metadata:
-  name: ran-nvme-observer
+  name: nvme-observer
 allowHostNetwork: false
 allowHostPorts: false
 allowHostPID: false
@@ -43,51 +43,51 @@ priority: null
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: ran-nvme-observer
+  name: nvme-observer
   namespace: ai-ran-node-observer
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: ran-nvme-observer-scc
+  name: nvme-observer-scc
 rules:
   - apiGroups: [security.openshift.io]
     resources: [securitycontextconstraints]
-    resourceNames: [ran-nvme-observer]
+    resourceNames: [nvme-observer]
     verbs: [use]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: ran-nvme-observer-scc
+  name: nvme-observer-scc
   namespace: ai-ran-node-observer
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: ran-nvme-observer-scc
+  name: nvme-observer-scc
 subjects:
   - kind: ServiceAccount
-    name: ran-nvme-observer
+    name: nvme-observer
     namespace: ai-ran-node-observer
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: ran-nvme-observer
+  name: nvme-observer
   namespace: ai-ran-node-observer
-  labels: {app: ran-nvme-observer}
+  labels: {app: nvme-observer}
 spec:
   selector:
-    matchLabels: {app: ran-nvme-observer}
+    matchLabels: {app: nvme-observer}
   template:
     metadata:
-      labels: {app: ran-nvme-observer}
+      labels: {app: nvme-observer}
       annotations:
         target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
-        openshift.io/required-scc: ran-nvme-observer
+        openshift.io/required-scc: nvme-observer
     spec:
-      serviceAccountName: ran-nvme-observer
+      serviceAccountName: nvme-observer
       automountServiceAccountToken: false
       tolerations:
         - operator: Exists
@@ -122,22 +122,22 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ran-nvme-observer
+  name: nvme-observer
   namespace: ai-ran-node-observer
-  labels: {app: ran-nvme-observer}
+  labels: {app: nvme-observer}
 spec:
-  selector: {app: ran-nvme-observer}
+  selector: {app: nvme-observer}
   ports:
     - {name: metrics, port: 9913, targetPort: metrics}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: ran-nvme-observer
+  name: nvme-observer
   namespace: ai-ran-node-observer
 spec:
   selector:
-    matchLabels: {app: ran-nvme-observer}
+    matchLabels: {app: nvme-observer}
   endpoints:
     - port: metrics
       # wear and error counters move over days; no need to query the drives more often

@@ -1,6 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
-# ran-pmu-observer: the same exporter with COLLECTORS=pmu, for hardware counters: per-cpu IPC and
+# pmu-observer: the same exporter with COLLECTORS=pmu, for hardware counters: per-cpu IPC and
 # L1D/L2D/last-level cache misses, and on Grace the socket's memory traffic and system-level cache.
 # Separate from ai-ran-node-observer so that the node part keeps its capability-free SCC.
 ---
@@ -16,7 +16,7 @@
 apiVersion: security.openshift.io/v1
 kind: SecurityContextConstraints
 metadata:
-  name: ran-pmu-observer
+  name: pmu-observer
 allowHostNetwork: false
 allowHostPorts: false
 allowHostPID: false
@@ -48,51 +48,51 @@ priority: null
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: ran-pmu-observer
+  name: pmu-observer
   namespace: ai-ran-node-observer
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: ran-pmu-observer-scc
+  name: pmu-observer-scc
 rules:
   - apiGroups: [security.openshift.io]
     resources: [securitycontextconstraints]
-    resourceNames: [ran-pmu-observer]
+    resourceNames: [pmu-observer]
     verbs: [use]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: ran-pmu-observer-scc
+  name: pmu-observer-scc
   namespace: ai-ran-node-observer
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: ran-pmu-observer-scc
+  name: pmu-observer-scc
 subjects:
   - kind: ServiceAccount
-    name: ran-pmu-observer
+    name: pmu-observer
     namespace: ai-ran-node-observer
 ---
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: ran-pmu-observer
+  name: pmu-observer
   namespace: ai-ran-node-observer
-  labels: {app: ran-pmu-observer}
+  labels: {app: pmu-observer}
 spec:
   selector:
-    matchLabels: {app: ran-pmu-observer}
+    matchLabels: {app: pmu-observer}
   template:
     metadata:
-      labels: {app: ran-pmu-observer}
+      labels: {app: pmu-observer}
       annotations:
         target.workload.openshift.io/management: '{"effect": "PreferredDuringScheduling"}'
-        openshift.io/required-scc: ran-pmu-observer
+        openshift.io/required-scc: pmu-observer
     spec:
-      serviceAccountName: ran-pmu-observer
+      serviceAccountName: pmu-observer
       automountServiceAccountToken: false
       tolerations:
         - operator: Exists
@@ -113,6 +113,9 @@ spec:
             # cores during an investigation, set PMU_ON_ISOLATED_CPUS to "true" (or list cpus here).
             - {name: PMU_CPUS, value: ""}
             - {name: PMU_ON_ISOLATED_CPUS, value: "false"}
+            # Grace: DMA of the NICs per PCIe root port (rt_pcie_dma_bytes_total). Read on the PMU's
+            # housekeeping cpu like the other uncore counters, so not an IPI into the DU's cores.
+            - {name: PCIE_DMA, value: "true"}
           ports:
             - {name: metrics, containerPort: 9912}
           readinessProbe:
@@ -133,22 +136,22 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ran-pmu-observer
+  name: pmu-observer
   namespace: ai-ran-node-observer
-  labels: {app: ran-pmu-observer}
+  labels: {app: pmu-observer}
 spec:
-  selector: {app: ran-pmu-observer}
+  selector: {app: pmu-observer}
   ports:
     - {name: metrics, port: 9912, targetPort: metrics}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: ran-pmu-observer
+  name: pmu-observer
   namespace: ai-ran-node-observer
 spec:
   selector:
-    matchLabels: {app: ran-pmu-observer}
+    matchLabels: {app: pmu-observer}
   endpoints:
     - port: metrics
       interval: 30s

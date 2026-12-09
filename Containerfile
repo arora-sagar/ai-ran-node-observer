@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
 # Optional image for ai-ran-node-observer. Not needed by default: the DaemonSets run the stock UBI
 # image and mount exporter.py from a ConfigMap. Build this one for a registry that has to host

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
 # Optional: build the ai-ran-node-observer image on OpenShift from Containerfile (README.md
 # "Optional: own image"). Not part of kustomization.yaml.

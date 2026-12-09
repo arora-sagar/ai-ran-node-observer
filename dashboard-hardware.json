@@ -32,7 +32,7 @@
         "label": "node",
         "type": "query",
         "datasource": "$datasource",
-        "query": "label_values(ran_node_info, node)",
+        "query": "label_values(rt_node_info, node)",
         "refresh": 2,
         "includeAll": true,
         "allValue": ".*",
@@ -46,7 +46,7 @@
   },
   "rows": [
     {
-      "title": "Hardware counters (ran-pmu-observer)",
+      "title": "Hardware counters (pmu-observer)",
       "showTitle": true,
       "collapse": false,
       "panels": [
@@ -57,7 +57,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"inst_retired\"}[1m])) / sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"cpu_cycles\"}[1m]))",
+              "expr": "sum by (node, cpu) (rate(rt_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"inst_retired\"}[1m])) / sum by (node, cpu) (rate(rt_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"cpu_cycles\"}[1m]))",
               "legendFormat": "{{node}} cpu {{cpu}}",
               "refId": "A"
             }
@@ -82,7 +82,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "1000 * sum by (node, cpu, event) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=~\"l1d_cache_refill|l2d_cache_refill|ll_cache_miss_rd\"}[1m])) / on (node, cpu) group_left sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"inst_retired\"}[1m]))",
+              "expr": "1000 * sum by (node, cpu, event) (rate(rt_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=~\"l1d_cache_refill|l2d_cache_refill|ll_cache_miss_rd\"}[1m])) / on (node, cpu) group_left sum by (node, cpu) (rate(rt_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"inst_retired\"}[1m]))",
               "legendFormat": "{{node}} cpu {{cpu}} {{event}}",
               "refId": "A"
             }
@@ -107,7 +107,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"ll_cache_miss_rd\"}[1m])) / sum by (node, cpu) (rate(ran_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"ll_cache_rd\"}[1m]))",
+              "expr": "sum by (node, cpu) (rate(rt_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"ll_cache_miss_rd\"}[1m])) / sum by (node, cpu) (rate(rt_pmu_cpu_events_total{node=~\"$node\",isolated=\"true\",event=\"ll_cache_rd\"}[1m]))",
               "legendFormat": "{{node}} cpu {{cpu}}",
               "refId": "A"
             }
@@ -132,12 +132,12 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"cmem_rd_data\"}[1m])) * 32 / 1e9",
+              "expr": "sum by (node, pmu) (rate(rt_pmu_uncore_events_total{node=~\"$node\",event=\"cmem_rd_data\"}[1m])) * 32 / 1e9",
               "legendFormat": "{{node}} {{pmu}} read",
               "refId": "A"
             },
             {
-              "expr": "sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"cmem_wr_total_bytes\"}[1m])) / 1e9",
+              "expr": "sum by (node, pmu) (rate(rt_pmu_uncore_events_total{node=~\"$node\",event=\"cmem_wr_total_bytes\"}[1m])) / 1e9",
               "legendFormat": "{{node}} {{pmu}} write",
               "refId": "B"
             }
@@ -162,7 +162,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"scf_cache_refill\"}[1m])) / sum by (node, pmu) (rate(ran_pmu_uncore_events_total{node=~\"$node\",event=\"scf_cache\"}[1m]))",
+              "expr": "sum by (node, pmu) (rate(rt_pmu_uncore_events_total{node=~\"$node\",event=\"scf_cache_refill\"}[1m])) / sum by (node, pmu) (rate(rt_pmu_uncore_events_total{node=~\"$node\",event=\"scf_cache\"}[1m]))",
               "legendFormat": "{{node}} {{pmu}}",
               "refId": "A"
             }
@@ -187,8 +187,33 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node, pmu, event) (rate(ran_pmu_uncore_events_total{node=~\"$node\",pmu=~\"nvidia_nvlink_c2c.*\",event=~\"rd_bytes_loc|wr_bytes_loc\"}[1m])) / 1e9",
+              "expr": "sum by (node, pmu, event) (rate(rt_pmu_uncore_events_total{node=~\"$node\",pmu=~\"nvidia_nvlink_c2c.*\",event=~\"rd_bytes_loc|wr_bytes_loc\"}[1m])) / 1e9",
               "legendFormat": "{{node}} {{pmu}} {{event}}",
+              "refId": "A"
+            }
+          ],
+          "legend": {
+            "show": false
+          },
+          "lines": true,
+          "fill": 0,
+          "linewidth": 1,
+          "span": 6,
+          "tooltip": {
+            "shared": true,
+            "sort": 2,
+            "value_type": "individual"
+          }
+        },
+        {
+          "id": 31,
+          "type": "graph",
+          "title": "NIC DMA to/from memory per PCIe root port (GB/s; read = NIC transmit, write = NIC receive)",
+          "datasource": "$datasource",
+          "targets": [
+            {
+              "expr": "sum by (node, root_port, pci_address, direction) (rate(rt_pcie_dma_bytes_total{node=~\"$node\"}[1m])) / 1e9",
+              "legendFormat": "{{node}} port {{root_port}} ({{pci_address}}) {{direction}}",
               "refId": "A"
             }
           ],

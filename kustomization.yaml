@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
 # oc apply -k .   (cluster-admin: it creates an SCC and the console dashboard)
 apiVersion: kustomize.config.k8s.io/v1beta1

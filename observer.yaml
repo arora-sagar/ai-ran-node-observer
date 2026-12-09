@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
 # ai-ran-node-observer: read-only node exporter for RAN real-time behaviour (see exporter.py), scraped
 # by OpenShift user workload monitoring. Applied with kustomization.yaml, which adds the script

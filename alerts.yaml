@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 #
 # Alerts on what breaks a cell: PTP leaving lock or jumping, fronthaul packets dropped, DU threads
 # preempted. Evaluated by user workload monitoring, which also sees the PTP operator's metrics.
@@ -13,13 +13,15 @@ spec:
     - name: ran-observer
       rules:
         - alert: PtpOffsetJump
-          # max_offset is the largest offset of each ptp4l/phc2sys summary interval, so it catches
-          # jumps that fall between two scrapes of the offset
-          expr: abs(openshift_ptp_max_offset_ns) > 100
+          # Current offset, at each scrape. Not openshift_ptp_max_offset_ns: without summary lines
+          # (phc2sys prints one offset per second) it keeps an old value, such as the convergence
+          # after a reboot, and the alert would never clear. Jumps shorter than a scrape are missed
+          expr: max_over_time(abs(openshift_ptp_offset_ns)[1m:15s]) > 100
           for: 0m
           labels: {severity: warning}
           annotations:
             summary: "PTP offset {{ $value }} ns on {{ $labels.node }} {{ $labels.iface }} ({{ $labels.from }})"
+            description: "Largest observed offset in the last minute, from values sampled at each scrape; a jump shorter than the scrape interval can be missed."
         - alert: PtpClockNotLocked
           # openshift_ptp_clock_state: 1 locked, 0 freerun, 2 holdover
           expr: openshift_ptp_clock_state != 1
@@ -28,25 +30,25 @@ spec:
           annotations:
             summary: "PTP clock not locked on {{ $labels.node }} {{ $labels.iface }} (state {{ $value }})"
         - alert: FronthaulVfDropping
-          expr: sum by (node, interface, vf, pci_address, direction) (rate(ran_nic_vf_dropped_total[2m])) > 0
+          expr: sum by (node, interface, vf, pci_address, direction) (rate(rt_nic_vf_dropped_total[2m])) > 0
           for: 1m
           labels: {severity: warning}
           annotations:
             summary: "VF {{ $labels.pci_address }} on {{ $labels.node }} drops {{ $value }} {{ $labels.direction }} packets/s"
         - alert: FronthaulPortDropping
-          expr: sum by (node, interface, stat) (rate(ran_nic_port_stat_total{stat=~".*discard.*|.*out_of_buffer|.*crc.*|.*err.*"}[2m])) > 0
+          expr: sum by (node, interface, stat) (rate(rt_nic_port_stat_total{stat=~".*discard.*|.*out_of_buffer|.*crc.*|.*err.*"}[2m])) > 0
           for: 1m
           labels: {severity: warning}
           annotations:
             summary: "{{ $labels.interface }} on {{ $labels.node }}: {{ $labels.stat }} rising ({{ $value }}/s)"
         - alert: FronthaulLinkFlap
-          expr: increase(ran_nic_carrier_changes_total[5m]) > 0
+          expr: increase(rt_nic_carrier_changes_total[5m]) > 0
           labels: {severity: warning}
           annotations:
             summary: "Link of {{ $labels.interface }} on {{ $labels.node }} went down/up"
         - alert: RanThreadPreempted
-          expr: sum by (node, process, thread) (rate(ran_thread_context_switches_total{kind="involuntary"}[2m])) > 0
-            and on(node, process, thread) max by (node, process, thread) (ran_thread_rt_priority) > 0
+          expr: sum by (node, process, thread) (rate(rt_thread_context_switches_total{kind="involuntary"}[2m])) > 0
+            and on(node, process, thread) max by (node, process, thread) (rt_thread_rt_priority) > 0
           for: 1m
           labels: {severity: warning}
           annotations:
@@ -58,58 +60,58 @@ spec:
           # fewer lanes than the device supports (reseating, dirty or ageing connector); or a lower
           # speed, except on GPUs, which lower their PCIe speed when idle (and the GH200 GPU's
           # PCIe function is a stub: it talks to the CPU over NVLink-C2C)
-          expr: ran_pcie_link_width_lanes{kind="current"} < ignoring (kind) ran_pcie_link_width_lanes{kind="max"}
-            or ran_pcie_link_speed_transfers_per_second{kind="current", class!~"0x03.*"}
-              < ignoring (kind) ran_pcie_link_speed_transfers_per_second{kind="max"}
+          expr: rt_pcie_link_width_lanes{kind="current"} < ignoring (kind) rt_pcie_link_width_lanes{kind="max"}
+            or rt_pcie_link_speed_transfers_per_second{kind="current", class!~"0x03.*"}
+              < ignoring (kind) rt_pcie_link_speed_transfers_per_second{kind="max"}
           for: 5m
           labels: {severity: warning}
           annotations:
             summary: "PCIe link of {{ $labels.pci_address }} ({{ $labels.driver }}) on {{ $labels.node }} runs below its maximum"
         - alert: PcieErrors
-          expr: increase(ran_pcie_aer_errors_total[10m]) > 0
+          expr: increase(rt_pcie_aer_errors_total[10m]) > 0
           labels: {severity: warning}
           annotations:
             summary: "{{ $labels.severity }} PCIe errors on {{ $labels.pci_address }} ({{ $labels.driver }}) on {{ $labels.node }}"
         - alert: NvmeUnhealthy
-          expr: ran_nvme_critical_warning > 0 or increase(ran_nvme_media_errors_total[1h]) > 0
-            or ran_nvme_available_spare_ratio <= ran_nvme_available_spare_threshold_ratio
+          expr: rt_nvme_critical_warning > 0 or increase(rt_nvme_media_errors_total[1h]) > 0
+            or rt_nvme_available_spare_ratio <= rt_nvme_available_spare_threshold_ratio
           labels: {severity: critical}
           annotations:
             summary: "NVMe {{ $labels.device }} on {{ $labels.node }} reports a critical warning, media errors or no spare left"
         - alert: NvmeWornOut
           # percentage_used: share of the rated write endurance used up (can exceed 1)
-          expr: ran_nvme_percentage_used_ratio > 0.8
+          expr: rt_nvme_percentage_used_ratio > 0.8
           labels: {severity: warning}
           annotations:
             summary: "NVMe {{ $labels.device }} on {{ $labels.node }} has used {{ $value | humanizePercentage }} of its rated endurance"
         # BMC (Redfish, redfish-observer.yaml): hardware the OS does not see, fans, power supplies, inlet air
         - alert: BmcUnreachable
-          expr: ran_bmc_up == 0
+          expr: rt_bmc_up == 0
           for: 10m
           labels: {severity: warning}
           annotations:
             summary: "Redfish of the BMC of {{ $labels.node }} does not answer (network, account or certificate)"
         - alert: BmcComponentCritical
-          expr: ran_bmc_health == 2
+          expr: rt_bmc_health == 2
           for: 2m
           labels: {severity: critical}
           annotations:
             summary: "BMC of {{ $labels.node }}: {{ $labels.kind }} {{ $labels.name }} is Critical"
         - alert: BmcComponentWarning
-          expr: ran_bmc_health == 1
+          expr: rt_bmc_health == 1
           for: 10m
           labels: {severity: warning}
           annotations:
             summary: "BMC of {{ $labels.node }}: {{ $labels.kind }} {{ $labels.name }} is in Warning"
         - alert: BmcTemperatureNearCritical
           # within 5 C of the vendor's critical threshold: throttling is near
-          expr: ran_bmc_temperature_celsius > ran_bmc_temperature_critical_celsius - 5
+          expr: rt_bmc_temperature_celsius > rt_bmc_temperature_critical_celsius - 5
           for: 5m
           labels: {severity: warning}
           annotations:
             summary: "{{ $labels.sensor }} on {{ $labels.node }} at {{ $value }} C, close to its critical threshold"
         - alert: BmcCriticalEvent
-          expr: ran_bmc_log_entries{level="Critical"} > ran_bmc_log_entries{level="Critical"} offset 10m
+          expr: rt_bmc_log_entries{level="Critical"} > rt_bmc_log_entries{level="Critical"} offset 10m
           labels: {severity: warning}
           annotations:
             summary: "New Critical entry in the {{ $labels.log }} event log of the BMC of {{ $labels.node }}"
@@ -134,7 +136,7 @@ spec:
 # container_id. Evaluated by Thanos Ruler (no leaf-prometheus scope label), which sees both the
 # platform's kube-state-metrics and this exporter. ran_pod / ran_namespace, because the scraped
 # series already carry pod / namespace of the exporter itself.
-#   rate(ran_thread_context_switches_total[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info
+#   rate(rt_thread_context_switches_total[2m]) * on (pod_uid) group_left (ran_pod) ran_run_info
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -151,7 +153,7 @@ spec:
               label_replace(label_replace(label_replace(kube_pod_info,
                 "pod_uid", "$1", "uid", "(.+)"), "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)")
             )
-            * on (pod_uid) group_left () max by (pod_uid) (ran_thread_info)
+            * on (pod_uid) group_left () max by (pod_uid) (rt_thread_info)
         - record: ran_run_container_info
           # image per container of a run; container_id cut to the 12 characters the exporter reports
           expr: |
@@ -166,15 +168,19 @@ spec:
               label_replace(label_replace(kube_pod_start_time, "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)")
             )
             * on (ran_namespace, ran_pod) group_left () max by (ran_namespace, ran_pod) (ran_run_info)
-    # DU outcome, one name per signal whatever the stack: label source="oai|aerial", and the run as
-    # ran_namespace / ran_pod (the DU metrics are scraped from the DU pod itself). OCUDU has no Prometheus
-    # metrics yet. Inputs: OAI's metrics endpoint (--metrics.port, common/utils/metrics/DOC/metrics.md in
-    # OAI) and Aerial's cuphycontroller metrics (aerial-oai chart).
+    # DU outcome. Only signals the three stacks really share get one name (label source="oai|ocudu|aerial",
+    # and the run as ran_namespace / ran_pod, the DU metrics being scraped from the DU pod itself):
+    # UL packets outside the receive window, UL CRC error ratio, slots in error (each stack counts its own
+    # kind, label kind), lost PRBs. Slot time is not one of them: OAI stops its clock at the end of the
+    # compute, Aerial's patch at the slot map release (set by its transmit / receive windows, ~1.9 ms
+    # whatever the load), OCUDU per DL grid; the dashboards show each under its own name. OCUDU's series
+    # come from its Telegraf pod (ocudu-metrics.yaml), so they carry ran_namespace and gnb_id, no ran_pod.
+    # The OAI L2 above Aerial serves oai_mac_* too: OAI branches keep to Duranta pods (oai_du_info).
     - name: ran-du
       interval: 30s
       rules:
         - record: ran_du:tick_to_done_p99_seconds
-          # OAI: from the RU slot tick to the end of the slot's processing (DL, UL)
+          # OAI only: from the RU slot tick to the end of the slot's processing (DL, UL)
           expr: |
             label_replace(label_replace(label_replace(
               histogram_quantile(0.99, sum by (namespace, pod, direction, le) (rate(oai_l1_slot_tick_to_done_seconds_bucket[2m]))),
@@ -190,16 +196,47 @@ spec:
           expr: |
             1 - max without (pod, namespace) (ran_du:tick_to_done_p99_seconds)
               / on (source, ran_namespace, ran_pod, direction) max without (pod, namespace) (ran_du:slot_budget_seconds)
-        - record: ran_du:slots_over_budget:rate2m
+        - record: ran_du:slots_in_error:rate2m
+          # Slots the DU got wrong, /s; not the same event per stack (label kind):
+          #   OAI over_budget: tick-to-done above the budget (exact count)
+          #   OCUDU late_dl_slot: DL grids too late for the fronthaul (per 1 s report period: already /s)
+          #   Aerial error_indication: FAPI ERROR.indication sent to L2 (late slot ticks, C-plane / U-plane
+          #   timing errors, ...): the start-up stalls of a GPU node in a bad state show here first
           expr: |
-            label_replace(label_replace(label_replace(
+            label_replace(label_replace(label_replace(label_replace(
               sum by (namespace, pod, direction) (rate(oai_l1_slots_over_budget_total[2m])),
-              "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "source", "oai", "", "")
-        - record: ran_du:slot_processing_p99_seconds
-          # Aerial: GPU processing of one slot per channel (250 us histogram bins)
+              "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "source", "oai", "", ""), "kind", "over_budget", "", "")
+            or
+            label_replace(label_replace(label_replace(
+              sum by (namespace, gnb_id) (avg_over_time(ocudu_ofh_dl_transmitter_stats_late_dl_slots[2m])),
+              "ran_namespace", "$1", "namespace", "(.+)"), "source", "ocudu", "", ""), "kind", "late_dl_slot", "", "")
+            or
+            label_replace(label_replace(label_replace(label_replace(
+              sum by (namespace, pod) (rate(aerial_cuphycp_fapi_tx_packets_total{msg_type="ERROR.indication"}[2m])),
+              "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "source", "aerial", "", ""), "kind", "error_indication", "", "")
+        - record: ran_du:ul_crc_error_ratio
+          # UL transport blocks that failed CRC / all UL transport blocks (first transmissions and
+          # retransmissions). OAI from its MAC HARQ counters (a failed transmission is either retransmitted
+          # or lost at the last round), OCUDU from its scheduler (per period), Aerial from its PUSCH TBs
           expr: |
             label_replace(label_replace(label_replace(
-              histogram_quantile(0.99, sum by (namespace, pod, channel, le) (rate(aerial_cuphycp_slot_processing_duration_us_bucket[2m]))) / 1e6,
+              (
+                sum by (namespace, pod) (rate(oai_mac_ue_harq_transmissions_total{direction="ul",round!="0"}[2m]))
+                + (sum by (namespace, pod) (rate(oai_mac_ue_harq_failures_total{direction="ul"}[2m]))
+                   or sum by (namespace, pod) (rate(oai_mac_ue_harq_transmissions_total{direction="ul"}[2m])) * 0)
+              )
+              / sum by (namespace, pod) (rate(oai_mac_ue_harq_transmissions_total{direction="ul"}[2m]))
+              and on (namespace, pod) max by (namespace, pod) (oai_du_info),
+              "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "source", "oai", "", "")
+            or
+            label_replace(label_replace(
+              sum by (namespace, gnb_id) (avg_over_time(ocudu_ue_ul_nof_nok[2m]))
+              / sum by (namespace, gnb_id) (avg_over_time(ocudu_ue_ul_nof_ok[2m]) + avg_over_time(ocudu_ue_ul_nof_nok[2m])),
+              "ran_namespace", "$1", "namespace", "(.+)"), "source", "ocudu", "", "")
+            or
+            label_replace(label_replace(label_replace(
+              sum by (namespace, pod) (rate(aerial_cuphycp_pusch_rx_tb_crc_error_total[2m]))
+              / sum by (namespace, pod) (rate(aerial_cuphycp_pusch_rx_tb_total[2m])),
               "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "source", "aerial", "", "")
         - record: ran_du:ul_packets_outside_window:rate2m
           # UL U-plane packets that arrived late or early in the DU's receive window
@@ -215,6 +252,14 @@ spec:
             label_replace(label_replace(label_replace(label_replace(
               sum by (namespace, pod) (rate(aerial_cuphycp_early_uplane_rx_packets_total[2m])),
               "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "source", "aerial", "", ""), "timing", "early", "", "")
+            or
+            label_replace(label_replace(label_replace(
+              sum by (namespace, gnb_id) (avg_over_time(ocudu_ofh_ul_received_packets_late[2m])),
+              "ran_namespace", "$1", "namespace", "(.+)"), "source", "ocudu", "", ""), "timing", "late", "", "")
+            or
+            label_replace(label_replace(label_replace(
+              sum by (namespace, gnb_id) (avg_over_time(ocudu_ofh_ul_received_packets_early[2m])),
+              "ran_namespace", "$1", "namespace", "(.+)"), "source", "ocudu", "", ""), "timing", "early", "", "")
         - record: ran_du:lost_prbs:rate2m
           expr: |
             label_replace(label_replace(label_replace(
@@ -233,3 +278,19 @@ spec:
               sum by (namespace, pod) (rate(container_network_transmit_bytes_total[2m])),
               "ran_pod", "$1", "pod", "(.+)"), "ran_namespace", "$1", "namespace", "(.+)"), "direction", "tx", "", "")
             * on (ran_namespace, ran_pod) group_left () max by (ran_namespace, ran_pod) (ran_run_info)
+        - alert: DuSlotsInError
+          # Any stack: slots in error (kind per stack, see ran_du:slots_in_error:rate2m). For Aerial, a burst
+          # of ERROR.indication some seconds after the start, with no traffic change, is the signature of the
+          # GPU node getting into a bad state (stalls of several ms on the GPU and the isolated cpus): check
+          # the kernel log for "NVRM: Xid" and reboot or reset the GPU
+          expr: ran_du:slots_in_error:rate2m > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.source }} DU {{ $labels.ran_namespace }}/{{ $labels.ran_pod }}: {{ $value | humanize }} slots/s in error ({{ $labels.kind }})"
+        - alert: DuContainerRestarted
+          # The L1 exits on a missed order-kernel launch (Aerial) or an assertion (OAI): a restart is a crash
+          expr: |
+            increase(kube_pod_container_status_restarts_total{container=~"aerial|oail2|gnb|du|nr-softmodem.*|odu.*"}[10m]) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }}: container {{ $labels.container }} restarted in the last 10 minutes"

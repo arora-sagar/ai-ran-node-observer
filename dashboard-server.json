@@ -32,7 +32,7 @@
         "label": "node",
         "type": "query",
         "datasource": "$datasource",
-        "query": "label_values(ran_bmc_up, node)",
+        "query": "label_values(rt_bmc_up, node)",
         "refresh": 2,
         "includeAll": true,
         "allValue": ".*",
@@ -71,7 +71,7 @@
           ],
           "targets": [
             {
-              "expr": "sum by (kind) (ran_bmc_health{node=~\"$node\"} > bool 0)",
+              "expr": "sum by (kind) (rt_bmc_health{node=~\"$node\"} > bool 0)",
               "format": "table",
               "instant": true,
               "refId": "A"
@@ -104,7 +104,7 @@
           ],
           "targets": [
             {
-              "expr": "ran_bmc_health{node=~\"$node\"} > 0",
+              "expr": "rt_bmc_health{node=~\"$node\"} > 0",
               "format": "table",
               "instant": true,
               "refId": "A"
@@ -141,7 +141,7 @@
           ],
           "targets": [
             {
-              "expr": "ran_bmc_system_info{node=~\"$node\"} or ran_bmc_manager_info{node=~\"$node\"}",
+              "expr": "rt_bmc_system_info{node=~\"$node\"} or rt_bmc_manager_info{node=~\"$node\"}",
               "format": "table",
               "instant": true,
               "refId": "A"
@@ -162,7 +162,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_bmc_temperature_celsius{node=~\"$node\",sensor=~\"(?i).*inlet.*\"} or ran_bmc_temperature_celsius{node=~\"$node\",context=\"Intake\"}",
+              "expr": "rt_bmc_temperature_celsius{node=~\"$node\",sensor=~\"(?i).*inlet.*\"} or rt_bmc_temperature_celsius{node=~\"$node\",context=\"Intake\"}",
               "legendFormat": "{{sensor}}",
               "refId": "A"
             }
@@ -187,7 +187,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_bmc_temperature_celsius{node=~\"$node\"} and on (node, chassis, sensor) topk(10, avg_over_time(ran_bmc_temperature_celsius{node=~\"$node\"}[30m]))",
+              "expr": "rt_bmc_temperature_celsius{node=~\"$node\"} and on (node, chassis, sensor) topk(10, avg_over_time(rt_bmc_temperature_celsius{node=~\"$node\"}[30m]))",
               "legendFormat": "{{sensor}}",
               "refId": "A"
             }
@@ -212,12 +212,12 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "(ran_bmc_temperature_critical_celsius{node=~\"$node\"} - ran_bmc_temperature_celsius{node=~\"$node\"}) and on (node, chassis, sensor) bottomk(10, avg_over_time(ran_bmc_temperature_critical_celsius{node=~\"$node\"}[30m]) - avg_over_time(ran_bmc_temperature_celsius{node=~\"$node\"}[30m]))",
+              "expr": "(rt_bmc_temperature_critical_celsius{node=~\"$node\"} - rt_bmc_temperature_celsius{node=~\"$node\"}) and on (node, chassis, sensor) bottomk(10, avg_over_time(rt_bmc_temperature_critical_celsius{node=~\"$node\"}[30m]) - avg_over_time(rt_bmc_temperature_celsius{node=~\"$node\"}[30m]))",
               "legendFormat": "{{sensor}}",
               "refId": "A"
             },
             {
-              "expr": "ran_bmc_temperature_headroom_celsius{node=~\"$node\"}",
+              "expr": "rt_bmc_temperature_headroom_celsius{node=~\"$node\"}",
               "legendFormat": "{{sensor}} before throttling",
               "refId": "B"
             }
@@ -249,12 +249,12 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (node) (ran_bmc_power_consumed_watts{node=~\"$node\"})",
+              "expr": "sum by (node) (rt_bmc_power_consumed_watts{node=~\"$node\"})",
               "legendFormat": "server",
               "refId": "A"
             },
             {
-              "expr": "ran_bmc_psu_power_watts{node=~\"$node\",direction=\"input\"}",
+              "expr": "rt_bmc_psu_power_watts{node=~\"$node\",direction=\"input\"}",
               "legendFormat": "{{psu}} input",
               "refId": "B"
             }
@@ -279,7 +279,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_bmc_fan_speed_rpm{node=~\"$node\"}",
+              "expr": "rt_bmc_fan_speed_rpm{node=~\"$node\"}",
               "legendFormat": "{{fan}}",
               "refId": "A"
             }
@@ -311,7 +311,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "sum by (level) (ran_bmc_log_entries{node=~\"$node\"})",
+              "expr": "sum by (level) (rt_bmc_log_entries{node=~\"$node\"})",
               "legendFormat": "{{level}}",
               "refId": "A"
             }
@@ -336,7 +336,7 @@
           "datasource": "$datasource",
           "targets": [
             {
-              "expr": "ran_bmc_walk_seconds{node=~\"$node\"} and ran_bmc_up{node=~\"$node\"} == 1",
+              "expr": "rt_bmc_walk_seconds{node=~\"$node\"} and rt_bmc_up{node=~\"$node\"} == 1",
               "legendFormat": "{{node}}",
               "refId": "A"
             }
