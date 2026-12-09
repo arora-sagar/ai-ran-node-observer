@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Changelog
@@ -68,4 +69,5 @@ lack, or can't read without disturbing the DU's isolated CPUs.
 - `METRICS.md`: a guide by symptom, how to read a metric, the ten key signals, what each collection
   costs and what has been tested, every metric, and what OpenShift already collects (including why
   `node_cpu_isolated` is empty, and how the BMC compares with Metal3 and Kepler).
-- License: code and configuration under Apache-2.0, documentation under CC-BY-4.0 (`LICENSES/preferred/`).
+- License: code and configuration under Apache-2.0, documentation under CC-BY-4.0 (`LICENSES/preferred/`);
+  copyright held by the AI-RAN-Node-Observer Authors, listed in `AUTHORS`.

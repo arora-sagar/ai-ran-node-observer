@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # oc apply -k .   (cluster-admin: it creates an SCC and the console dashboard)

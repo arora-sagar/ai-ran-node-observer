@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # pmu-observer: the same exporter with COLLECTORS=pmu, for hardware counters: per-cpu IPC and

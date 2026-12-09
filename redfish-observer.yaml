@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # redfish-observer: the same exporter with COLLECTORS=redfish, reading the server's BMC over its

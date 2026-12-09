@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # Optional image for ai-ran-node-observer. Not needed by default: the DaemonSets run the stock UBI

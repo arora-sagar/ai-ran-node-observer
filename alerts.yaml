@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # Alerts on what breaks a cell: PTP leaving lock or jumping, fronthaul packets dropped, DU threads

@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # AGENTS.md
@@ -83,11 +84,12 @@ The DU's own KPIs (Aerial `aerial_cuphycp_*`, OCUDU JSON metrics via `ocudu-metr
 
 ## Commits
 
-Only when asked. Keep the SPDX header on new files: `CC-BY-4.0` for Markdown and text, `Apache-2.0` for code
-and configuration (`.license` sidecar for JSON).
+Only when asked, and always signed off (`git commit -s`). Keep the SPDX header on new files:
+`SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors`, then `CC-BY-4.0` for Markdown and
+text or `Apache-2.0` for code and configuration (`.license` sidecar for JSON).
 
 AI agents are never authors or co-authors of a change: no `Co-Authored-By:` trailer for an agent
-or model, and no agent in the Authors list of `CONTRIBUTING.md` (that list is for humans). Credit
+or model, and no agent in `AUTHORS` (that list is for humans). Credit
 an agent's help with an `Assisted-by:` trailer only, for example:
 
 ```

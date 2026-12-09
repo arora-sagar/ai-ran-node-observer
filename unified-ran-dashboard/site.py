@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 """Unified RAN dashboard: the DU server, its pods and their radios, and the CU site, with the state of each
 part from the cluster's Prometheus (Thanos querier).

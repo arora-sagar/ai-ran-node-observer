@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # AI-RAN-Node-Observer
@@ -304,4 +305,4 @@ The script is still mounted from the ConfigMap, so `oc apply -k .` keeps updatin
 
 ## License
 
-Code and configuration: Apache-2.0. Documentation (Markdown and text): CC-BY-4.0. Full texts in `LICENSES/preferred/`.
+Copyright AI-RAN-Node-Observer Authors (see [`AUTHORS`](AUTHORS)). Code and configuration: Apache-2.0. Documentation (Markdown and text): CC-BY-4.0. Full texts in `LICENSES/preferred/`.

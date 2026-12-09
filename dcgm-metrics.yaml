@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # DCGM exporter metrics list for RAN nodes: the GPU operator's usual metrics (used by the dashboards)

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # ai-ran-node-observer: read-only node exporter for RAN real-time behaviour (see exporter.py), scraped

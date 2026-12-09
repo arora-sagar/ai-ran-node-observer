@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # nvme-observer: the same exporter with COLLECTORS=nvme, for the SMART / health log of each NVMe

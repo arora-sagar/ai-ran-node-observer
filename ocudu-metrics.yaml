@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # ocudu-metrics: puts the OCUDU DU's own metrics (scheduler per cell and per UE = MAC, RLC, PHY/du_low,

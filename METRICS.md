@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Metrics guide

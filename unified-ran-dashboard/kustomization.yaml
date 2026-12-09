@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # oc apply -k unified-ran-dashboard   (after oc apply -k . for the namespace and the metrics)

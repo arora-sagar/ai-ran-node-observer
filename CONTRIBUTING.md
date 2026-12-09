@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Contributing to ai-ran-node-observer
@@ -32,11 +33,18 @@ The collectors run next to live DUs, so these rules keep them safe:
 
 ## Every change
 
-- An SPDX license header at the top of every new file: `CC-BY-4.0` for documentation (Markdown and
-  text files, e.g. `<!-- SPDX-License-Identifier: CC-BY-4.0 -->`), `Apache-2.0` for code and configuration
-  (Python, YAML, HTML/JavaScript, Containerfile, dashboards). Put it in a comment, or in a
-  `<file>.license` next to it for formats without comments, such as JSON. The license texts are
-  `LICENSES/preferred/CC-BY-4.0.txt` and `LICENSES/preferred/Apache-2.0.txt`.
+- An SPDX header at the top of every new file: the copyright line
+  `SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors`, then the license:
+  `CC-BY-4.0` for documentation (Markdown and text files), `Apache-2.0` for code and configuration
+  (Python, YAML, HTML/JavaScript, Containerfile, dashboards). Put both lines in comments, or in a
+  `<file>.license` next to it for formats without comments, such as JSON. In Markdown:
+
+  ```markdown
+  <!-- SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors -->
+  <!-- SPDX-License-Identifier: CC-BY-4.0 -->
+  ```
+
+  The license texts are `LICENSES/preferred/CC-BY-4.0.txt` and `LICENSES/preferred/Apache-2.0.txt`.
 - An entry in `CHANGELOG.md` under the next version: what changed and why.
 - `README.md` updated when a setting, permission or install step changes.
 - `METRICS.md` updated when a metric is added or changed: in its table (section 5 or 6), with what
@@ -154,13 +162,13 @@ Check the pod logs (empty when all is well) and `rt_observer_read_errors_total`.
 Say what the change shows that wasn't visible before, which hardware and kernel you tested it on
 (the `rt_node_info` output is enough), and which of the checks above you ran.
 
+Sign off every commit (`git commit -s`): the `Signed-off-by:` line certifies that you may submit
+the change under the project's licenses ([Developer Certificate of Origin](https://developercertificate.org/)).
+
 If an AI tool helped, credit it with an `Assisted-by:` trailer (e.g. `Assisted-by: Claude Code`),
 never `Co-Authored-By:`; AI tools are not listed as authors.
 
 ## Authors
 
-- Sagar Arora, OpenAirInterface Software Alliance
-- Bala Varadaraju, Red Hat
-- Marco Gonzalez, Red Hat
-- Hanen Garcia, Red Hat
-- Chris Wheeler, Red Hat
+The authors are listed in [`AUTHORS`](AUTHORS); the copyright line in each file refers to them. Add
+yourself there with your first contribution.

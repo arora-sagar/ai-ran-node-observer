@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright AI-RAN-Node-Observer Authors
 # SPDX-License-Identifier: Apache-2.0
 """Read-only Prometheus exporter for what decides a DU's slot deadline on a node, and that the
 platform exporters (node-exporter, cAdvisor, DCGM, PTP, SR-IOV) do not show:
