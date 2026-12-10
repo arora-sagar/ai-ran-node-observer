@@ -237,6 +237,8 @@ function busyOf(d, pod) {
 const byPod = (d, name, pod) => { const x = (d[name] || []).find(s => (s.labels.exported_pod || s.labels.pod) === pod); return x ? x.value : null; };
 const GiB = 1024 ** 3;
 function gib(v) { return v === null ? "–" : v >= 10 * GiB ? (v / GiB).toFixed(0) : (v / GiB).toFixed(1); }
+// small sizes (container files are often a few MiB): KiB / MiB below 1 GiB, so they do not read "0.0 GiB"
+function size(v) { return v === null ? "–" : v >= GiB ? `${gib(v)} GiB` : v >= 1048576 ? `${(v / 1048576).toFixed(0)} MiB` : `${(v / 1024).toFixed(0)} KiB`; }
 function resources(d, pod) {
   const cpu = byPod(d, "pod_cpu_cores", pod), cpuL = byPod(d, "pod_cpu_limit", pod);
   const mem = byPod(d, "pod_mem_bytes", pod), memL = byPod(d, "pod_mem_limit", pod);
@@ -247,7 +249,7 @@ function resources(d, pod) {
     ["CPU used", of(cpu === null ? null : cpu.toFixed(1), cpuL ? cpuL.toFixed(0) : null, "cores")],
     ["Memory (RAM)", of(mem === null ? null : gib(mem), memL ? gib(memL) : null, "GiB")],
     ["Huge pages (reserved)", hp === null ? "–" : `${gib(hp)} GiB`],
-    ["Disk (container files)", disk === null ? "–" : `${gib(disk)} GiB`],
+    ["Disk (container files)", size(disk)],
     ["GPU memory", gU === null ? "–" : of((gU / 1024).toFixed(1), gF === null ? null : ((gU + gF) / 1024).toFixed(0), "GiB")],
   ];
 }
