@@ -117,19 +117,19 @@ spec:
           annotations:
             summary: "New Critical entry in the {{ $labels.log }} event log of the BMC of {{ $labels.node }}"
         - alert: GpuMemoryFailing
-          # DCGM fields of dcgm-metrics.yaml; nothing fires until that list is applied. Names by
-          # prefix: dcgm-exporter 4.x appends units (DCGM_FI_DEV_POWER_USAGE -> ..._BOARD_POWER_WATTS)
-          expr: '{__name__=~"DCGM_FI_DEV_ROW_REMAP_FAILURE.*"} > 0
-            or increase({__name__=~"DCGM_FI_DEV_ECC_DBE_VOL_TOTAL.*"}[10m]) > 0
-            or increase({__name__=~"DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS.*"}[1h]) > 0'
+          # DCGM fields of dcgm-metrics.yaml; nothing fires until that list is applied. Both names:
+          # dcgm-exporter 4.9 (DCGM 4.7) renamed them (ROW_REMAP_FAILURE -> ROW_REMAP_FAILED, ...)
+          expr: '{__name__=~"DCGM_FI_DEV_ROW_REMAP_FAILED|DCGM_FI_DEV_ROW_REMAP_FAILURE"} > 0
+            or increase(DCGM_FI_DEV_ECC_DBE_VOL_TOTAL[10m]) > 0
+            or increase({__name__=~"DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL|DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS"}[1h]) > 0'
           labels: {severity: critical}
           annotations:
-            summary: "GPU {{ $labels.gpu }} on {{ $labels.Hostname }}: uncorrectable memory errors or row remapping failed"
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.hostname }}{{ $labels.Hostname }}: uncorrectable memory errors or row remapping failed"
         - alert: GpuXidError
-          expr: '{__name__=~"DCGM_FI_DEV_XID_ERRORS.*"} > 0 and changes({__name__=~"DCGM_FI_DEV_XID_ERRORS.*"}[10m]) > 0'
+          expr: '{__name__=~"DCGM_FI_DEV_XID_ERRORS?"} > 0 and changes({__name__=~"DCGM_FI_DEV_XID_ERRORS?"}[10m]) > 0'
           labels: {severity: warning}
           annotations:
-            summary: "GPU {{ $labels.gpu }} on {{ $labels.Hostname }} reported XID {{ $value }}"
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.hostname }}{{ $labels.Hostname }} reported XID {{ $value }}"
 ---
 # Which RAN run a series belongs to. The exporter knows a thread's pod only by UID (from its cgroup);
 # these rules join that UID with kube-state-metrics, kept to the pods that run RAN threads. A run is a

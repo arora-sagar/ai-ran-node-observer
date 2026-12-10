@@ -51,8 +51,10 @@ lack, or can't read without disturbing the DU's isolated CPUs.
   DU restarts.
 - **Six console dashboards** (Observe → Dashboards): **RAN node: overview**, then threads and
   settings, isolated CPUs, fronthaul and PTP, hardware counters and GPU, and the server's BMC.
-- **GPU health** (optional `dcgm-metrics.yaml`): adds throttle reasons, XID, ECC and memory row
-  remapping to the DCGM exporter. Running the DCGM exporter showed no effect on Aerial on the lab node.
+- **GPU health** (optional `dcgm-metrics.yaml`): adds power and thermal slowdown time, XID, ECC and
+  memory row remapping to the DCGM exporter, with the field names of dcgm-exporter 4.9 (GPU operator
+  26.7). Dashboards and alerts accept both the 4.9 names and the older ones. Running the DCGM
+  exporter showed no effect on Aerial on the lab node.
 
 ### Unified RAN dashboard (optional)
 

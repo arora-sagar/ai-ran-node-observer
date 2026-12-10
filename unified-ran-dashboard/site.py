@@ -113,8 +113,8 @@ def queries(node):
         "pod_hugepages": f'sum by (namespace, pod) (kube_pod_container_resource_requests{{resource=~"hugepages.*"}}) and on (namespace, pod) {on_node}',
         "pod_disk_bytes": f'(pod:container_fs_usage_bytes:sum or sum by (namespace, pod) (container_fs_usage_bytes{{container!="",container!="POD"}})) and on (namespace, pod) {on_node}',
         # GPU memory of each MIG slice (MiB), with the pod using it
-        "gpu_mem_used_mib": 'max by (gpu, GPU_I_ID, exported_pod, pod) (DCGM_FI_DEV_FB_USED)',
-        "gpu_mem_free_mib": 'max by (gpu, GPU_I_ID, exported_pod, pod) (DCGM_FI_DEV_FB_FREE)',
+        "gpu_mem_used_mib": 'max by (gpu, GPU_I_ID, exported_pod, pod) (DCGM_FI_DEV_FB_USED_BYTES) / 1048576 or max by (gpu, GPU_I_ID, exported_pod, pod) (DCGM_FI_DEV_FB_USED)',
+        "gpu_mem_free_mib": 'max by (gpu, GPU_I_ID, exported_pod, pod) (DCGM_FI_DEV_FB_FREE_BYTES) / 1048576 or max by (gpu, GPU_I_ID, exported_pod, pod) (DCGM_FI_DEV_FB_FREE)',
         # what this project collects: series per metric name (observer, DU endpoints, recording rules)
         "series_by_name": 'count by (__name__) ({__name__=~"rt_.+|ran_.+|oai_.+|ocudu_.+|aerial_.+"})',
     }

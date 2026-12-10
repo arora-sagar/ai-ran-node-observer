@@ -245,7 +245,7 @@
           "targets": [
             {
               "expr": "DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO or DCGM_FI_PROF_GR_ENGINE_ACTIVE",
-              "legendFormat": "{{Hostname}} gpu{{gpu}} {{GPU_I_PROFILE}} {{GPU_I_ID}}",
+              "legendFormat": "{{hostname}}{{Hostname}} gpu{{gpu}} {{GPU_I_PROFILE}} {{GPU_I_ID}}",
               "refId": "A"
             }
           ],
@@ -270,7 +270,7 @@
           "targets": [
             {
               "expr": "DCGM_FI_DEV_BOARD_POWER_WATTS or DCGM_FI_DEV_POWER_USAGE",
-              "legendFormat": "{{Hostname}} gpu{{gpu}}",
+              "legendFormat": "{{hostname}}{{Hostname}} gpu{{gpu}}",
               "refId": "A"
             }
           ],

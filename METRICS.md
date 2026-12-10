@@ -14,7 +14,7 @@ everything else keeps the name its own exporter gives it.
 |---|---|---|
 | `node_` | OpenShift: node-exporter | `node_cpu_seconds_total`, `node_hwmon_temp_celsius` |
 | `container_`, `kube_` | OpenShift: cAdvisor, kube-state-metrics | `container_cpu_usage_seconds_total`, `kube_pod_info` |
-| `openshift_ptp_`, `DCGM_`, `sriov_`, `baremetal_` | OpenShift operators: PTP, GPU, SR-IOV, Metal3 | `openshift_ptp_offset_ns`, `DCGM_FI_DEV_FB_USED` |
+| `openshift_ptp_`, `DCGM_`, `sriov_`, `baremetal_` | OpenShift operators: PTP, GPU, SR-IOV, Metal3 | `openshift_ptp_offset_ns`, `DCGM_FI_DEV_FB_USED_BYTES` |
 | `rt_` | **This project**: platform metrics OpenShift doesn't have. "rt" = real-time: they work for any real-time workload, not only RAN | `rt_thread_runqueue_wait_seconds_total`, `rt_bmc_fan_speed_rpm` |
 | `oai_`, `aerial_`, `ocudu_` | The DUs themselves | `oai_l1_slot_tick_to_done_seconds`, `aerial_cuphycp_slots_total` |
 | `ran_` | **This project**: recording rules that combine the two for a DU | `ran_run_info`, `ran_du:deadline_margin_ratio` |

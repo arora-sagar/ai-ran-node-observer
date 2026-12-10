@@ -145,7 +145,9 @@ Once a DU is up, `ran_run_info` and `ran_du:*` return data too.
 
 ### GPU health (DCGM)
 
-The DCGM exporter's default list misses the early signs of a failing GPU. `dcgm-metrics.yaml` keeps what the dashboards use and adds throttle reasons, time limited by power or temperature, XID errors, ECC errors and memory row remapping. The `GpuMemoryFailing` and `GpuXidError` alerts need it.
+The DCGM exporter's default list misses the early signs of a failing GPU. `dcgm-metrics.yaml` keeps what the dashboards use and adds the time the GPU was slowed down by power or temperature, XID errors, ECC errors and memory row remapping. The `GpuMemoryFailing` and `GpuXidError` alerts need it.
+
+The list uses the field names of dcgm-exporter 4.9 (GPU operator 26.7), which put the unit in the name, e.g. `DCGM_FI_DEV_FB_USED_BYTES` instead of `DCGM_FI_DEV_FB_USED` (MiB). For an older exporter, use the names from before 4.9 (e.g. `DCGM_FI_DEV_POWER_USAGE`, `DCGM_FI_DEV_XID_ERRORS`); the file's comments say more. The dashboards and alerts accept both.
 
 Setting a list in the ClusterPolicy replaces the exporter's own, so look first:
 
